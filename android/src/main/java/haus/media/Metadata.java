@@ -26,7 +26,8 @@ final class Metadata {
     private volatile int epoch;
 
     Metadata(Main app){this.app=app;}
-    void close(){epoch++;images.shutdownNow();cache.evictAll();}
+    void reset(){epoch++;cache.evictAll();}
+    void close(){images.shutdownNow();reset();}
     static String join(JSONObject item,String... fields){
         ArrayList<String> parts=new ArrayList<>();
         for(String key:fields){
@@ -37,6 +38,13 @@ final class Metadata {
     }
 
     void art(FrameLayout frame,JSONObject item){
+        if(app.sampleMode()){
+            ImageView cover=new ImageView(app);
+            cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            cover.setImageBitmap(app.samples.image(item.optString("ID")));
+            frame.addView(cover,-1,-1);
+            return;
+        }
         String hash=item.optString("Art");
         if(hash.isEmpty())return;
         String url=app.base+"art/"+item.optString("ID");
@@ -79,11 +87,22 @@ final class Metadata {
     }
 
     void menu(){
-        String[] actions=app.tv?new String[]{"Library metadata","Server connection"}:
-            new String[]{"Library metadata","Server connection","Refresh library"};
+        if(app.sampleMode()){
+            new AlertDialog.Builder(app).setTitle("Sample library")
+                .setMessage("These silent animations and their bookmarks stay on this device. Connect your own server to sync playback and manage metadata.")
+                .setPositiveButton("Close",null).setNeutralButton("Privacy policy",(d,i)->app.privacy())
+                .setNegativeButton("Exit sample",(d,i)->app.forget()).show();
+            return;
+        }
+        String[] actions=app.tv?new String[]{"Library metadata","Server connection","Privacy policy","Forget server"}:
+            new String[]{"Library metadata","Server connection","Privacy policy","Forget server","Refresh library"};
         new AlertDialog.Builder(app).setTitle("Settings")
             .setItems(actions,(d,i)->{
-                if(i==0)settings();else if(i==1)app.setup();else app.refresh(null);
+                if(i==0)settings();else if(i==1)app.setup();else if(i==2)app.privacy();
+                else if(i==3)new AlertDialog.Builder(app).setTitle("Forget server?")
+                    .setMessage("Remove the saved address and pairing key from this device. Shared progress stays on your server.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Forget",(dialog,n)->app.forget()).show();
+                else app.refresh(null);
             }).setNegativeButton("Cancel",null).show();
     }
     void settings(){
@@ -188,8 +207,10 @@ final class Metadata {
         note(box,join(item,"Folder","FileTitle","Format"));
         if(!item.optString("Source").isEmpty())note(box,"Matched by "+item.optString("Source"));
         String route="lookup/"+item.optString("ID");
-        new AlertDialog.Builder(app).setTitle(item.optString("Title")).setView(scroll(box))
-            .setNegativeButton("Close",null).setPositiveButton("Match…",(d,n)->match(item,route)).show();
+        AlertDialog.Builder dialog=new AlertDialog.Builder(app).setTitle(item.optString("Title")).setView(scroll(box))
+            .setNegativeButton("Close",null);
+        if(!app.sampleMode())dialog.setPositiveButton("Match…",(d,n)->match(item,route));
+        dialog.show();
     }
     void match(JSONObject item,String route){
         LinearLayout box=box();

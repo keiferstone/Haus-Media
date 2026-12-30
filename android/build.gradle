@@ -4,15 +4,23 @@ repositories { google(); mavenCentral() }
 android {
     namespace 'haus.media'
     compileSdk 37
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging { jniLibs { useLegacyPackaging = false } }
     defaultConfig {
-        applicationId 'haus.media'
+        applicationId 'com.keiferstone.hausmedia'
         minSdk 26
-        targetSdk 35
-        versionCode 6
-        versionName '0.5.1'
+        targetSdk 36
+        versionCode 7
+        versionName '1.0.0'
     }
     signingConfigs {
+        if (System.getenv('HAUS_UPLOAD_STORE')) {
+            upload {
+                storeFile file(System.getenv('HAUS_UPLOAD_STORE'))
+                storePassword System.getenv('HAUS_UPLOAD_PASSWORD')
+                keyAlias 'upload'
+                keyPassword System.getenv('HAUS_UPLOAD_PASSWORD')
+            }
+        }
         debug {
             if (file('../.build/debug.jks').exists()) {
                 storeFile file('../.build/debug.jks')
@@ -21,6 +29,13 @@ android {
                 keyAlias 'haus'
                 keyPassword debugPassword
             }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+        release {
+            debuggable false
+            if (signingConfigs.findByName('upload')) signingConfig signingConfigs.upload
         }
     }
 }

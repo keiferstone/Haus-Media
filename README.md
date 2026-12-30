@@ -2,7 +2,7 @@
 
 Stream your own movies, shows, music and audiobooks from Ubuntu to Android phones and Android TV. One server keeps a shared playback history, so you can pause on one device and resume on another. The same APK runs on both devices and includes LibVLC. No separate VLC installation is needed.
 
-**Version 0.5.1** · Android 8+ · Go 1.22+ · Trusted home networks
+**Android 1.0.0 candidate** · Android 8+ · Go 1.22+ · Trusted home networks
 
 [Quick start](#quick-start) · [Android setup](#android-setup) · [Ubuntu deployment](#ubuntu-deployment) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
@@ -50,6 +50,10 @@ The server scans recursively at startup and every two minutes. It skips hidden e
 
 ## Android setup
 
+Choose **Explore sample library** on the welcome screen to browse six bundled silent videos without a server. Sample progress stays on this device. Choose **Exit sample** to pair a server.
+
+The Play package is `com.keiferstone.hausmedia`. Local debug builds append `.debug`. Both install separately from the original `haus.media` package. Pair each installation separately to use shared server history. See [Google Play release instructions](play/README.md) for signing, store assets and review steps.
+
 | Requirement | Version or setting |
 | --- | --- |
 | Device | Android 8.0 or later, API 26+ |
@@ -75,7 +79,7 @@ On Windows, the PowerShell helpers build, verify, copy the APK to `dist/Haus.apk
 ./deploy/install-android.ps1 -Device 'DEVICE_SERIAL'
 ```
 
-Fresh builds use Android's debug signing key. To update a previous Haus test installation signed with the custom key, restore `.build/debug.jks` and its matching password in `.build/debug-password.local` before building. Keep both private and backed up. Use a separate release key for distribution.
+Fresh builds use Android's debug signing key. To reuse the custom debug key, restore `.build/debug.jks` and its matching password in `.build/debug-password.local` before building. Keep both private and backed up. Use a separate release key for distribution.
 
 ### Pair and test resume
 

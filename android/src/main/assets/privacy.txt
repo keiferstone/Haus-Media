@@ -1,0 +1,21 @@
+Haus Media privacy policy
+Effective December 30, 2026
+
+Haus Media is a free player for your own media. No Haus Media account is required. The app contains no advertising, purchases or analytics SDK. The developer does not operate a central library or collect your playback history.
+
+Your device
+The app stores your server address and pairing key in private app storage. Search and filtering run on the device. The sample library uses bundled silent clips and stores sample progress locally. Playback notifications may show the current title on the lock screen.
+
+Your server
+Connecting sends the pairing key to the server you specify. The server receives your network address, media requests, playback positions, durations and settings changes. It stores shared progress and cached metadata and serves them to all paired devices. Anyone with the key and network access can browse media and change shared settings. Use HTTPS with a trusted certificate where available. HTTP sends the key and media unencrypted. Use it only on trusted private networks.
+
+Optional services
+Online metadata, artwork downloads and automatic matching start off on a new server. Any paired user can enable them for the entire library. When enabled, the server can send title, year, artist, album, series or book search terms derived from tags, filenames, folders or corrections to TMDB, MusicBrainz or Open Library. Artwork requests can also reach Cover Art Archive and Internet Archive. These services receive the server's network address and apply their own privacy policies. Lookup requests exclude media files, playback history and the pairing key.
+
+Opening Cast searches the local network for receiver names and addresses. When you choose a device and play a title, your phone relays the stream to that receiver. Playback can continue in the background. The receiver and its services may process media and usage information under their own policies.
+
+Retention and control
+Settings → Forget server removes saved connection details from this device. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and match settings, or rotate the pairing key to revoke access. Turning off online lookups in Library metadata cancels requests and rebuilds results locally. Local corrections remain. Clearing local caches does not delete records held by external providers.
+
+Contact
+For privacy questions, contact Haus Media at appsbykeif@gmail.com. Do not send pairing keys, passwords or private media. Support messages are used to respond to your request. Ask us to delete your correspondence when support is complete.

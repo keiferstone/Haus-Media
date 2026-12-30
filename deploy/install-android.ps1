@@ -11,7 +11,7 @@ $api=Invoke-DeviceCommand shell getprop ro.build.version.sdk
 Write-Output "Installing on $model (API $api)"
 if ([int]$api -lt 26) { throw 'Requires Android 8 or newer' }
 Invoke-DeviceCommand install -r $apk
-$version=Invoke-DeviceCommand shell dumpsys package haus.media | Select-String 'versionName=|versionCode='
+$version=Invoke-DeviceCommand shell dumpsys package com.keiferstone.hausmedia.debug | Select-String 'versionName=|versionCode='
 $version | ForEach-Object Line
-if (!($version -match 'versionName=0\.5\.1')) { throw 'Could not verify installation' }
-Invoke-DeviceCommand shell am start -W -n haus.media/.Main
+if (!($version -match 'versionName=1\.0\.0')) { throw 'Could not verify installation' }
+Invoke-DeviceCommand shell am start -W -n com.keiferstone.hausmedia.debug/haus.media.Main

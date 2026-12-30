@@ -1,0 +1,27 @@
+# Haus Media for Google Play
+
+Version 1.0.0 (7) • com.keiferstone.hausmedia • Android 8+ • Target API 36 • Phone and Android TV
+
+## Build and protect the signing key
+
+Use PowerShell 7, JDK 17 or 20, Android SDK 37 and Gradle 8.13. Set JAVA_HOME and ANDROID_HOME. Run `./play/build-release.ps1 -Bundletool path/to/bundletool.jar` from the project root. The signed output is dist/HausMedia-release.aab. Increment versionCode for every subsequent upload.
+
+The Windows helper uses the current user's protected ~/.haus-media-signing/upload.dpapi and upload.p12 (alias upload, same key and store password). Back up the keystore encrypted and save its password separately in a password manager. The DPAPI file alone cannot restore access on a different Windows profile. Never publish either file. For another build host supply HAUS_UPLOAD_STORE and HAUS_UPLOAD_PASSWORD from its secret manager to Gradle. Use Play App Signing with a Google-generated distribution key. Before testing Play installs remove only the upload-signed com.keiferstone.hausmedia test app if the signing keys differ. Original haus.media stays separate.
+
+## Submission checklist
+
+1. Verify the [support site](https://keiferstone.github.io/Haus-Media/) and [privacy policy](https://keiferstone.github.io/Haus-Media/privacy.html) in a signed-out browser. Enter these URLs, support email appsbykeif@gmail.com and copy from listing.txt. Keep the release packet private.
+2. Create a free app, no ads or purchases. Select Video Players & Editors. Upload the signed bundle to internal testing. Add the phone and TV screenshots, 512 icon, 1024 × 500 feature graphic and 1280 × 720 TV banner. Opt in to Android TV. Check device coverage and the pre-launch report.
+3. For app access explain that no account is needed. Select Explore sample library, search Amber Valley, select it, pause after ten seconds, return to Recent and reopen it. Exit sample returns to pairing. The silent clips have local progress. For shared progress, metadata and Cast testing use the public setup guide with a user-controlled LAN server and compatible receiver. Provide a separate review setup if requested. Never supply a personal server key.
+4. Complete audience, content rating, privacy and Data safety forms against the shipped version. Review network address, pairing key, media requests and progress sent to the user's server, user-initiated casting, and optional server-side metadata requests with third parties. HTTP is supported so avoid a blanket encryption-in-transit claim. Review the user-directed transfer exceptions in [Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469). No Haus account, analytics SDK or advertising.
+5. Declare mediaPlayback under [foreground services](https://support.google.com/googleplay/android-developer/answer/13392821). The user chooses a receiver and starts playback. The phone relays media while backgrounded. Stopping the service interrupts playback. Record a review video using a clean test device, a receiver and rights-cleared content. Show Cast, playback, Home, notification controls and Stop. Hide keys and personal notifications. Provide an accessible video link.
+6. Check third-party notices, corresponding source and redistribution obligations for LibVLC and dependencies. Review provider terms before enabling any optional service. Verify the site, policy and support mailbox. Exercise real LAN pairing, seeking, background Cast, shared resume and remote navigation on the Play-delivered build.
+7. Run [closed testing if required](https://support.google.com/googleplay/android-developer/answer/14151465) and obtain production access before rollout. Check the current Play Console requirements and resolve review findings before release.
+
+Run `./play/build-website.ps1` in PowerShell 7 with Go installed to regenerate dist/website. Use this output for local testing and packaging. The live site is maintained on the separate gh-pages branch.
+
+## Website and Ubuntu releases
+
+The public site is served from the root of the gh-pages branch. Use a separate checkout for site edits. Update privacy.html whenever android/src/main/assets/privacy.txt changes. Check the Pages deployment under Actions and verify both live URLs before submitting to Play.
+
+The installation buttons resolve to the [latest GitHub Release](https://github.com/keiferstone/Haus-Media/releases/latest). Attach both haus-ubuntu.zip and SHA256SUMS from the same build to every latest release. Keep future Android-only releases out of the latest slot unless you change both site links. Verify the downloaded ZIP against SHA256SUMS and the original build. Never attach the Play release packet, upload key, local configuration or private build directory.

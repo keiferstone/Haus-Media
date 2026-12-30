@@ -15,6 +15,7 @@ google-services.json
 *.keystore
 *.pem
 *.p12
+*.dpapi
 *.pfx
 *.ppk
 id_ed25519*

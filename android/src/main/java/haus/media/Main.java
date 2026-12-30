@@ -34,6 +34,19 @@ public class Main extends Activity {
     final CastPicker cast=new CastPicker(this);
     final Metadata metadata=new Metadata(this);
     ImageButton castButton;
+    final Samples samples=new Samples(this);
+    boolean sampleMode(){return Samples.BASE.equals(base);}
+    private Runnable removeBack;
+
+    @android.annotation.TargetApi(33)
+    void syncBack(){
+        if(removeBack!=null){removeBack.run();removeBack=null;}
+        if(playback==null&&(home!=null||base.isEmpty()))return;
+        android.window.OnBackInvokedCallback callback=this::navigateBack;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
+        removeBack=()->getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(callback);
+    }
 
     public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -48,7 +61,7 @@ public class Main extends Activity {
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     LinearLayout stack(boolean vertical){
         LinearLayout l=new LinearLayout(this);
-        l.setOrientation(vertical?1:0);
+        l.setOrientation(vertical?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         return l;
     }
@@ -129,6 +142,7 @@ public class Main extends Activity {
         root.setFitsSystemWindows(true);root.setBackgroundColor(BG);
         root.addView(v,-1,-1);
         setContentView(root);
+        if(Build.VERSION.SDK_INT>=33)syncBack();
     }
     void setup(){
         generation++; home=null;
@@ -138,18 +152,25 @@ public class Main extends Activity {
         scroll.addView(box);
         box.addView(label("H A U S    /    M E D I A",14,MINT)); gap(box,22);
         box.addView(label("Connect your library",28,WHITE)); gap(box,10);
-        box.addView(label("Use the address and pairing key from your home server.",16,DIM)); gap(box,26);
+        box.addView(label("Enter your Haus Media server address and pairing key. Use HTTP only on trusted Wi-Fi. Your key and media travel unencrypted over HTTP.",15,DIM)); gap(box,16);
         EditText host=field("192.168.1.20:8098",prefs.getString("host",""));
         EditText key=field("Pairing key","");
+        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(host); gap(box,12); box.addView(key); gap(box,18);
         TextView message=label("",15,DIM);
+        message.setVisibility(View.GONE);
+        message.setPadding(0,dp(12),0,0);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView connect=button("Connect",v->{
-            String address=host.getText().toString().trim().replaceFirst("^http://","").replaceFirst("/$","");
+            message.setVisibility(View.VISIBLE);
+            String input=host.getText().toString().trim().replaceFirst("/$","");
+            boolean tls=input.startsWith("https://");
+            String address=input.replaceFirst("^https?://","");
             String code=key.getText().toString().trim().toLowerCase(Locale.ROOT);
             if(!address.matches("[a-zA-Z0-9.-]+(:[0-9]{1,5})?")||!code.matches("[a-f0-9]{12}")){
                 message.setText("Enter a hostname or IPv4 address and the 12-character key."); return;
             }
-            String url="http://"+address+(address.contains(":")?"":":8098")+"/"+code+"/";
+            String url=(tls?"https://":"http://")+address+(address.contains(":")||tls?"":":8098")+"/"+code+"/";
             message.setText("Connecting…");
             int attempt=++generation;
             io.execute(()->{
@@ -158,17 +179,39 @@ public class Main extends Activity {
                     runOnUiThread(()->{
                         if(attempt!=generation)return;
                         base=url;
-                        prefs.edit().putString("base",base).putString("host",address).apply();
+                        prefs.edit().putString("base",base).putString("host",input).apply();
                         filter="All"; query=""; all.clear(); library(); refresh(null);
                     });
                 }catch(Exception e){runOnUiThread(()->{if(attempt==generation)message.setText("Connection failed. Check your Wi-Fi, address and key.");});}
             });
         });
-        box.addView(connect,-1,dp(50)); gap(box,12); box.addView(message);
-        if(!base.isEmpty())box.addView(button("Cancel",v->{generation++;library();refresh(null);}));
+        box.addView(connect,-1,-2); box.addView(message);
+        gap(box,12);
+        if(base.isEmpty()){
+            box.addView(button("Explore sample library",v->{
+                generation++;base=Samples.BASE;filter="All";query="";all.clear();
+                library();refresh(null);
+            }),-1,-2);
+            gap(box,12);
+        }
+        box.addView(button("Privacy policy",v->privacy()),-1,-2);
+        if(!base.isEmpty()){
+            gap(box,12);
+            box.addView(button("Cancel",v->{generation++;library();refresh(null);}),-1,-2);
+        }
         display(scroll);
     }
 
+    void privacy(){
+        try(InputStream in=getAssets().open("privacy.txt");Scanner reader=new Scanner(in,"UTF-8")){
+            String policy=reader.useDelimiter("\\A").next();
+            new AlertDialog.Builder(this).setTitle("Privacy policy").setMessage(policy).setPositiveButton("Close",null).show();
+        }catch(Exception e){toast("Privacy questions? Contact appsbykeif@gmail.com");}
+    }
+    void forget(){
+        generation++;prefs.edit().clear().apply();cast.clear();base="";query="";filter="All";
+        all.clear();shown.clear();metadata.reset();setup();
+    }
     static String request(String url,JSONObject body)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(4000); c.setReadTimeout(8000); c.setInstanceFollowRedirects(false);
@@ -192,6 +235,7 @@ public class Main extends Activity {
         LinearLayout top=stack(false);
         TextView brand=label("HAUS",24,MINT); brand.setLetterSpacing(.14f);
         top.addView(brand,0,dp(48)); ((LinearLayout.LayoutParams)brand.getLayoutParams()).weight=1;
+        if(sampleMode()){top.addView(button("Exit sample",v->forget()));gap(top,8);}
         if(tv){
             top.addView(button("Refresh",v->refresh(null))); gap(top,8);
             top.addView(button("Settings",v->metadata.menu()));
@@ -263,7 +307,7 @@ public class Main extends Activity {
         io.execute(()->{
             try{
                 if(playId!=null){
-                    JSONObject current=new JSONObject(request(endpoint+"/"+playId,null));
+                    JSONObject current=endpoint.startsWith(Samples.BASE)?samples.item(playId,true):new JSONObject(request(endpoint+"/"+playId,null));
                     runOnUiThread(()->{
                         if(attempt!=generation||!active)return;
                         playback=new Playback(this,current);
@@ -271,7 +315,7 @@ public class Main extends Activity {
                     });
                     return;
                 }
-                JSONArray data=new JSONArray(request(endpoint,null));
+                JSONArray data=endpoint.startsWith(Samples.BASE)?samples.list():new JSONArray(request(endpoint,null));
                 ArrayList<JSONObject> items=new ArrayList<>();
                 for(int i=0;i<data.length();i++)items.add(data.getJSONObject(i));
                 runOnUiThread(()->{
@@ -415,12 +459,15 @@ public class Main extends Activity {
         if(playback!=null&&playback.key(e))return true;
         return super.dispatchKeyEvent(e);
     }
-    public void onBackPressed(){
+    // API 33+ registers navigateBack with the platform dispatcher in syncBack.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed(){navigateBack();}
+    private void navigateBack(){
         if(playback!=null)closePlayer();
         else if(home==null&&!base.isEmpty()){generation++;library();refresh(null);}
         else super.onBackPressed();
     }
     protected void onResume(){super.onResume();active=true;if(home!=null&&playback==null)refresh(null);}
     protected void onPause(){active=false;generation++;cast.dismiss();if(pull!=null)pull.setRefreshing(false);if(playback!=null&&!CastService.running(playback))closePlayer();super.onPause();}
-    protected void onDestroy(){if(playback!=null)playback.close();metadata.close();cast.release();super.onDestroy();}
+    protected void onDestroy(){if(removeBack!=null)removeBack.run();if(playback!=null)playback.close();metadata.close();cast.release();super.onDestroy();}
 }

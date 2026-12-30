@@ -110,7 +110,8 @@ final class Playback {
                 castFailed();return;
             }
         }else if(!audio)player.attachViews(video,null,true,false);
-        Media media=new Media(app.cast.engine(),Uri.parse(endpoint+"media/"+item.optString("ID")));
+        Uri source=app.sampleMode()?app.samples.uri(item.optString("ID")):Uri.parse(endpoint+"media/"+item.optString("ID"));
+        Media media=new Media(app.cast.engine(),source);
         if(casting)media.addOption(":no-sout-chromecast-show-perf-warning");
         media.setHWDecoderEnabled(true,false);
         if(position>0)media.addOption(":start-time="+(position/1000.0));
@@ -256,7 +257,8 @@ final class Playback {
             try{
                 JSONObject body=new JSONObject().put("Position",Math.max(0,Math.min(pos,length)))
                     .put("Duration",length).put("Version",version);
-                version=new JSONObject(request(endpoint+"progress/"+item.optString("ID"),body)).getLong("Version");
+                if(Samples.BASE.equals(endpoint))app.samples.save(item.optString("ID"),body);
+                else version=new JSONObject(request(endpoint+"progress/"+item.optString("ID"),body)).getLong("Version");
             }catch(ConcurrentModificationException e){
                 conflict=true;app.toast("Another device changed progress. Reopen this title to sync.");
             }catch(Exception e){app.toast("Progress could not be saved.");}
