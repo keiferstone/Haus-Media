@@ -9,13 +9,14 @@
 <p>Play your own movies, music and audiobooks on Android and Android TV. Run Haus Media on a computer on your home network to share your library and resume playback across devices.</p>
 <nav><a class="download" href="https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip">Download for Ubuntu ↓</a><a href="https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS">SHA-256 checksums</a></nav>
 <small>Includes x86-64 and ARM64 binaries · <a href="https://github.com/keiferstone/Haus-Media/releases/latest">Release notes</a></small>
-<h2>Install the server</h2><p>Save both files in the same directory. Open a terminal there. These commands install support tools and prepare a private state directory.</p>
-<pre>sha256sum -c SHA256SUMS &amp;&amp; sudo apt install unzip ffmpeg &amp;&amp;
+<h2>Install the server</h2><p>Save both files in a new, empty directory. Open a terminal there. These commands install support tools and prepare a private state directory.</p>
+<pre>sha256sum -c SHA256SUMS &amp;&amp;
+sudo apt install unzip ffmpeg &amp;&amp;
 unzip haus-ubuntu.zip -d haus-server &amp;&amp;
 cd haus-server &amp;&amp;
-sha256sum -c SHA256SUMS
-install -d -m 700 "$HOME/.local/share/haus-media"
-install -m 700 "haus-$(dpkg --print-architecture)" "$HOME/.local/share/haus-media/haus"
+sha256sum -c SHA256SUMS &amp;&amp;
+install -d -m 700 "$HOME/.local/share/haus-media" &amp;&amp;
+install -m 700 "haus-$(dpkg --print-architecture)" "$HOME/.local/share/haus-media/haus" &amp;&amp;
 hostname -I</pre>
 <p>Stop if verification fails. Replace the example IP with the computer’s LAN address and the path with a readable folder or mounted share. You can add more quoted paths. First-level folders within a single root become categories.</p>
 <pre>cd "$HOME/.local/share/haus-media" &amp;&amp;
@@ -23,9 +24,9 @@ hostname -I</pre>
 <p>Leave the terminal open. Enter your address with port 8098 and the printed 12-character pairing key on both devices. Use a trusted LAN only. HTTP carries media and the key unencrypted. Restrict the firewall to the LAN and never forward the port. Everyone with the key can access the library and change shared settings.</p>
 <h2>Keep it running</h2>
 <p>For automatic startup, stop the foreground process with Ctrl+C. Edit the included haus-media.service.example to match your address and paths. From the extracted folder on a new installation run</p>
-<pre>mkdir -p ~/.config/systemd/user
-install -m 600 haus-media.service.example ~/.config/systemd/user/haus-media.service
-systemctl --user daemon-reload
+<pre>mkdir -p ~/.config/systemd/user &amp;&amp;
+install -m 600 haus-media.service.example ~/.config/systemd/user/haus-media.service &amp;&amp;
+systemctl --user daemon-reload &amp;&amp;
 systemctl --user enable --now haus-media</pre>
 <p>By default the service follows your login session. Stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and key private. Back them up before updating. Online matching is optional under Settings → Library metadata.</p>
 </main><footer><a href="./">Server setup</a><a href="mailto:appsbykeif@gmail.com">appsbykeif@gmail.com</a><a href="https://github.com/keiferstone/Haus-Media">Source on GitHub</a></footer></body></html>
