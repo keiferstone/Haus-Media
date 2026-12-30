@@ -1,0 +1,14 @@
+default_platform(:android)
+require_relative "play_release"
+
+platform :android do
+  desc "Upload a signed bundle to internal testing"
+  lane :internal do
+    PlayRelease.run("internal")
+  end
+
+  desc "Promote the approved active internal version without rebuilding"
+  lane :production do
+    PlayRelease.run("production")
+  end
+end

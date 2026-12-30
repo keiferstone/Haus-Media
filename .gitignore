@@ -84,3 +84,14 @@ Thumbs.db
 Desktop.ini
 *.metadata/
 providers.env
+
+# Fastlane, Google authentication and deployment credentials
+.bundle/
+vendor/bundle/
+fastlane/report.xml
+fastlane/README.md
+fastlane/test_output/
+gha-creds-*.json
+*service-account*.json
+*play-credentials*.json
+*.p12.b64

@@ -1,0 +1,121 @@
+name: Google Play
+run-name: Play ${{ inputs.track }} · version ${{ inputs.version_code }} · @${{ github.actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Verify only, upload to internal testing, or promote a tested version to production
+        type: choice
+        options: [verify, internal, production]
+        default: verify
+        required: true
+      version_code:
+        description: Numeric code (new for internal, exact active internal code for production)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+env:
+  PLAY_VERSION_CODE: ${{ inputs.version_code }}
+  PLAY_TRACK: ${{ inputs.track }}
+  FASTLANE_OPT_OUT: '1'
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  BUNDLE_FROZEN: 'true'
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1518496280'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: '3.3'
+      - name: Verify deployment logic and inputs without credentials
+        run: |
+          bundle install
+          bundle exec ruby fastlane/test_release.rb
+          bundle exec fastlane lanes
+          bundle exec ruby -rfastlane -r./fastlane/play_release -e '
+            code = PlayRelease.code!(ENV.fetch("PLAY_VERSION_CODE"))
+            abort "Use a new code after the initial upload" if ENV["PLAY_TRACK"] == "internal" && code <= 7
+          '
+          echo "Requested **$PLAY_TRACK** for **com.keiferstone.hausmedia** version **$PLAY_VERSION_CODE**" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: inputs.track != 'production'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build unsigned bundle and run release lint
+        if: inputs.track != 'production'
+        run: |
+          sdkmanager 'platforms;android-37' 'build-tools;35.0.0'
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" -p android --no-daemon bundleRelease lintRelease
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.track == 'internal'
+        with:
+          name: unsigned-${{ github.run_id }}
+          path: android/build/outputs/bundle/release/HausMedia-release.aab
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: check
+    if: inputs.track == 'internal' || inputs.track == 'production'
+    environment: play-${{ inputs.track }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: '3.3'
+      - run: bundle install
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        if: inputs.track == 'internal'
+        with:
+          name: unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/bundle
+      - name: Sign the internal bundle with the registered upload key
+        if: inputs.track == 'internal'
+        env:
+          STORE_BASE64: ${{ secrets.HAUS_UPLOAD_STORE_BASE64 }}
+          HAUS_UPLOAD_PASSWORD: ${{ secrets.HAUS_UPLOAD_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${STORE_BASE64:?Missing upload keystore}" "${HAUS_UPLOAD_PASSWORD:?Missing password}"
+          key="$RUNNER_TEMP/upload.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE_BASE64" | base64 --decode > "$key"
+          aab="$RUNNER_TEMP/bundle/HausMedia-release.aab"
+          jarsigner -keystore "$key" -storetype PKCS12 -storepass:env HAUS_UPLOAD_PASSWORD "$aab" upload
+          jarsigner -verify "$aab"
+          keytool -printcert -jarfile "$aab" | tr -d ':' | grep -iF '877c75c4fa0abe33ef3b737ee609d126c629d3e7cdbc5f3387f3b04b0cc46338'
+          echo "PLAY_AAB=$aab" >> "$GITHUB_ENV"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+      - name: Submit selected version through Fastlane
+        run: bundle exec fastlane android "$PLAY_TRACK"

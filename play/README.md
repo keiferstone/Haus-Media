@@ -25,3 +25,5 @@ Run `./play/build-website.ps1` in PowerShell 7 with Go installed to regenerate d
 The public site is served from the root of the gh-pages branch. Use a separate checkout for site edits. Update privacy.html whenever android/src/main/assets/privacy.txt changes. Check the Pages deployment under Actions and verify both live URLs before submitting to Play.
 
 The installation buttons resolve to the [latest GitHub Release](https://github.com/keiferstone/Haus-Media/releases/latest). Attach both haus-ubuntu.zip and SHA256SUMS from the same build to every latest release. Keep future Android-only releases out of the latest slot unless you change both site links. Verify the downloaded ZIP against SHA256SUMS and the original build. Never attach the Play release packet, upload key, local configuration or private build directory.
+
+See [Fastlane deployment setup](FASTLANE.md) for GitHub Actions, Google Cloud federation and manual production approval.
