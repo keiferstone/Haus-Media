@@ -1,0 +1,15 @@
+[Unit]
+Description=Haus Media library
+
+[Service]
+WorkingDirectory=%h/.local/share/haus-media
+# Replace the example IP and root before starting. Add further roots after /srv/media.
+ExecStart=%h/.local/share/haus-media/haus -listen 192.168.1.20:8098 /srv/media
+Restart=on-failure
+RestartSec=15
+UMask=0077
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=default.target

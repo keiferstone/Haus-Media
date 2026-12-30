@@ -1,0 +1,6 @@
+Haus Media includes LibVLC for Android 3.7.8 by VideoLAN and contributors.
+The Android library is published under GNU LGPL 2.1. See LGPL-2.1.txt.
+Android bindings source https://code.videolan.org/videolan/libvlcjni/-/tree/0c32e70
+VLC source https://code.videolan.org/videolan/vlc/-/tree/9a9dea46d6
+Artifact https://central.sonatype.com/artifact/org.videolan.android/libvlc-all/3.7.8
+Material Design Icons by Google, https://github.com/google/material-design-icons, Apache 2.0. Converted to Android vectors with additional Cast animation frames.

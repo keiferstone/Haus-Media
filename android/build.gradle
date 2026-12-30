@@ -1,0 +1,44 @@
+import java.security.MessageDigest
+plugins { id 'com.android.application' version '8.13.2' }
+repositories { google(); mavenCentral() }
+android {
+    namespace 'haus.media'
+    compileSdk 37
+    packaging { jniLibs { useLegacyPackaging = true } }
+    defaultConfig {
+        applicationId 'haus.media'
+        minSdk 26
+        targetSdk 35
+        versionCode 4
+        versionName '0.4'
+    }
+    signingConfigs {
+        debug {
+            if (file('../.build/debug.jks').exists()) {
+                storeFile file('../.build/debug.jks')
+                def debugPassword = file('../.build/debug-password.local').getText('UTF-8').trim()
+                storePassword debugPassword
+                keyAlias 'haus'
+                keyPassword debugPassword
+            }
+        }
+    }
+}
+dependencies {
+    if (gradle.startParameter.offline && file('../.build/vlc.aar').exists()) {
+        def checksum = MessageDigest.getInstance('SHA-256')
+        file('../.build/vlc.aar').withInputStream { input ->
+            byte[] buf = new byte[65536]
+            int n
+            while ((n = input.read(buf)) > 0) checksum.update(buf, 0, n)
+        }
+        if (checksum.digest().encodeHex().toString() != 'ee3392ee90b8dc36bee683191aed1c77a250e8329b8688630d05f8f9486ed726')
+            throw new GradleException('Unexpected LibVLC archive checksum')
+        implementation files('../.build/vlc.aar')
+    } else {
+        implementation('org.videolan.android:libvlc-all:3.7.8') { transitive = false }
+    }
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.3'
+    implementation 'androidx.collection:collection:1.4.2'
+}

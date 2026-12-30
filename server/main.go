@@ -1,0 +1,269 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Bookmark struct {
+	Position int64
+	Duration int64
+	Version  int64
+	Updated  int64
+}
+
+type Item struct {
+	ID, Title, Folder, Category, Format string
+	Audio                               bool
+	path                                string
+	Bookmark
+}
+type Library struct {
+	sync.RWMutex
+	items map[string]Item
+	marks map[string]Bookmark
+	file  string
+}
+
+var formats = map[string]string{
+	"mp4": "video/mp4", "m4v": "video/mp4", "mkv": "video/x-matroska", "webm": "video/webm", "mov": "video/quicktime", "avi": "video/x-msvideo", "ts": "video/mp2t", "mpg": "video/mpeg", "mpeg": "video/mpeg",
+	"mp3": "audio/mpeg", "m4a": "audio/mp4", "m4b": "audio/mp4", "aac": "audio/aac", "wav": "audio/wav", "flac": "audio/flac", "ogg": "audio/ogg", "opus": "audio/ogg", "oga": "audio/ogg",
+}
+
+func (l *Library) scan(roots []string) error {
+	next := map[string]Item{}
+	for _, root := range roots {
+		info, err := os.Stat(root)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", root)
+		}
+		err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if path == root {
+				return nil
+			}
+			if strings.HasPrefix(d.Name(), ".") {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			ext := filepath.Ext(path)
+			format := strings.TrimPrefix(strings.ToLower(ext), ".")
+			mime := formats[format]
+			if mime == "" {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, path)
+			folder := filepath.ToSlash(filepath.Dir(rel))
+			category := filepath.Base(root)
+			if folder == "." {
+				folder = ""
+			} else if len(roots) == 1 {
+				category = strings.Split(folder, "/")[0]
+			} else {
+				folder = category + "/" + folder
+			}
+			id := fmt.Sprintf("%x", sha256.Sum256([]byte(path)))
+			next[id] = Item{ID: id, Title: strings.ReplaceAll(strings.TrimSuffix(d.Name(), ext), "_", " "), Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	l.Lock()
+	l.items = next
+	l.Unlock()
+	return nil
+}
+
+func (l *Library) load() error {
+	l.marks = map[string]Bookmark{}
+	data, err := os.ReadFile(l.file)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, &l.marks)
+}
+
+func (l *Library) list(w http.ResponseWriter, r *http.Request) {
+	l.RLock()
+	out := make([]Item, 0, len(l.items))
+	for id, item := range l.items {
+		item.Bookmark = l.marks[id]
+		out = append(out, item)
+	}
+	l.RUnlock()
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Folder+"/"+out[i].Title) < strings.ToLower(out[j].Folder+"/"+out[j].Title)
+	})
+	json.NewEncoder(w).Encode(out)
+}
+
+func (l *Library) save(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var b Bookmark
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&b) != nil || b.Position < 0 || b.Duration <= 0 || b.Position > b.Duration {
+		http.Error(w, "Invalid bookmark", 400)
+		return
+	}
+	l.Lock()
+	defer l.Unlock()
+	if _, ok := l.items[id]; !ok {
+		http.NotFound(w, r)
+		return
+	}
+	old := l.marks[id]
+	if old.Version != b.Version {
+		http.Error(w, "Playback changed on another device", 409)
+		return
+	}
+	b.Version++
+	b.Updated = time.Now().UnixMilli()
+	l.marks[id] = b
+	data, err := json.Marshal(l.marks)
+	if err == nil {
+		err = os.WriteFile(l.file+".tmp", data, 0600)
+	}
+	if err == nil {
+		err = os.Rename(l.file+".tmp", l.file)
+	}
+	if err != nil {
+		l.marks[id] = old
+		log.Print(err)
+		http.Error(w, "Cannot persist bookmark", 500)
+		return
+	}
+	json.NewEncoder(w).Encode(b)
+}
+
+func (l *Library) stream(w http.ResponseWriter, r *http.Request) {
+	l.RLock()
+	item, ok := l.items[r.PathValue("id")]
+	l.RUnlock()
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	actual, err := filepath.EvalSymlinks(item.path)
+	if err != nil || actual != item.path {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(actual)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", formats[item.Format])
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+func (l *Library) routes(key string) http.Handler {
+	mux := http.NewServeMux()
+	prefix := "/" + key + "/"
+	mux.HandleFunc("GET "+prefix+"library", l.list)
+	mux.HandleFunc("GET "+prefix+"library/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		l.RLock()
+		item, ok := l.items[id]
+		item.Bookmark = l.marks[id]
+		l.RUnlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		json.NewEncoder(w).Encode(item)
+	})
+	mux.HandleFunc("GET "+prefix+"media/{id}", l.stream)
+	mux.HandleFunc("PUT "+prefix+"progress/{id}", l.save)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func main() {
+	addr := flag.String("listen", ":8098", "LAN address and port")
+	file := flag.String("state", "progress.json", "bookmark file")
+	flag.Parse()
+	roots := flag.Args()
+	if len(roots) == 0 {
+		log.Fatal("Provide at least one media directory")
+	}
+	for i, root := range roots {
+		abs, err := filepath.Abs(root)
+		if err != nil {
+			log.Fatal(err)
+		}
+		roots[i], err = filepath.EvalSymlinks(abs)
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	l := &Library{file: *file}
+	if err := l.load(); err != nil {
+		log.Fatal(err)
+	}
+	if err := l.scan(roots); err != nil {
+		log.Fatal(err)
+	}
+	keyPath := *file + ".key"
+	data, err := os.ReadFile(keyPath)
+	if os.IsNotExist(err) {
+		var raw [6]byte
+		if _, err = rand.Read(raw[:]); err != nil {
+			log.Fatal(err)
+		}
+		data = []byte(fmt.Sprintf("%x", raw))
+		err = os.WriteFile(keyPath, data, 0600)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+	key := strings.TrimSpace(string(data))
+	if len(key) != 12 || strings.Trim(key, "0123456789abcdef") != "" {
+		log.Fatal("Invalid key file")
+	}
+	fmt.Printf("Haus Media listening on %s with %d titles. Pairing key %s\n", *addr, len(l.items), key)
+	go func() {
+		for range time.Tick(2 * time.Minute) {
+			if err := l.scan(roots); err != nil {
+				log.Print(err)
+			}
+		}
+	}()
+	server := http.Server{Addr: *addr, Handler: l.routes(key), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	log.Fatal(server.ListenAndServe())
+}
