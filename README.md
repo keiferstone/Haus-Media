@@ -2,7 +2,7 @@
 
 Stream your own movies, shows, music and audiobooks from Ubuntu to Android phones and Android TV. One server keeps a shared playback history, so you can pause on one device and resume on another. The same APK runs on both devices and includes LibVLC. No separate VLC installation is needed.
 
-**Version 0.4** · Android 8+ · Go 1.22+ · Trusted home networks
+**Version 0.5.1** · Android 8+ · Go 1.22+ · Trusted home networks
 
 [Quick start](#quick-start) · [Android setup](#android-setup) · [Ubuntu deployment](#ubuntu-deployment) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
@@ -46,7 +46,7 @@ For separate drives or a share containing private folders, list only the directo
   "/mnt/video/TV Shows" /mnt/video/Movies /mnt/audio/Music
 ```
 
-The server scans recursively at startup and every two minutes. It skips hidden entries and symbolic links inside the tree. Each supported file appears as a separate title. Search uses filenames and folders. Moving or renaming a file changes its bookmark ID. The server leaves media files untouched.
+The server scans recursively at startup and every two minutes. It skips hidden entries and symbolic links inside the tree. Each supported file appears as a separate title. Search includes filenames, folders, titles, artists, albums, genres and years. Moving or renaming a file changes its bookmark ID. The server leaves media files untouched.
 
 ## Android setup
 
@@ -88,7 +88,39 @@ Fresh builds use Android's debug signing key. To update a previous Haus test ins
 
 ### Google Cast
 
-Tap the upper-right Cast icon on the phone and select a receiver on the same Wi-Fi. Choose a title or switch during playback. To return, tap the icon and choose **Play on this phone**. The phone relays the stream through LibVLC. Keep the app in the foreground. Back or leaving the app stops playback. Receiver support varies by format.
+Tap the upper-right Cast icon on the phone and select a receiver on the same Wi-Fi. Choose a title or switch during playback. To return, tap the icon and choose **Play on this phone**. The phone relays the stream through LibVLC. During casting you can switch apps or lock the phone. A foreground service provides media controls. Keep the phone on Wi-Fi. Back, removing the task or force-stopping the app ends the relay. Local playback still stops when you leave the app. Receiver support varies by format.
+
+## Metadata and thumbnails
+
+Install FFmpeg on Ubuntu before the first scan. This includes FFprobe. Both commands must be on the service's PATH.
+
+```sh
+sudo apt-get install --no-install-recommends ffmpeg
+ffmpeg -version
+ffprobe -version
+```
+
+Go to **Settings → Library metadata** on either device. Settings affect every paired client. The server processes files in the background and caches results beside the state file in `progress.json.metadata/`. On mobile, pull down from the top of the results grid to refresh, or use **Settings → Refresh library**. On TV, select **Refresh**. The first pass can take several minutes or longer on a large collection. Playback and existing bookmarks remain available.
+
+- **Local by default.** FFprobe reads titles, artists, albums, genres, years and track numbers. The server also reads matching XML `.nfo` sidecars, `movie.nfo` and `album.nfo`. Title-specific images, local covers such as `poster.jpg`, `folder.jpg` or `cover.png`, and embedded artwork take priority over downloads. FFmpeg creates a small video frame when no cover is available.
+- **Online lookups are off by default.** Enable them and save to permit manual matching. Hold a card or the remote's center button, select **Match**, and enter a title, series name or `Artist | Album`. Select **Local only** to clear an incorrect match and exclude that file from future automatic matching. Refresh the library after a lookup.
+- **Automatic matching and artwork downloads are separate choices.** Automatic mode queries music releases and video titles. Lookups may send titles, years, album and artist names derived from tags, filenames or folders. Artwork requests use provider IDs or image paths. Media files, pairing keys and bookmarks are excluded. Any paired client can change these shared settings.
+- **Turning online access off** cancels active lookups and rebuilds the cache locally. **Clear caches and go offline** does this even when already offline. Per-file correction choices persist. **Refresh metadata and artwork** rebuilds the cache using the current switches and can repeat automatic lookups. Use this after editing an existing sidecar, installing FFmpeg or changing provider credentials. Manual matches can require a new lookup after a rebuild.
+
+| Provider | Use |
+| --- | --- |
+| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) and [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive) | Album and artist matching, release year and cover. Use embedded tags or a Music/Artist/Album layout |
+| [Open Library](https://openlibrary.org/developers/api) | Individual book lookups only. Results describe the book and may differ from the audiobook edition |
+| [TMDB](https://developer.themoviedb.org/docs/faq) | Movie and series details, posters and episode stills. Use a series folder and S01E02-style filenames for episodes |
+
+For TMDB, obtain an API Read Access Token for noncommercial use. Store it only on the server. For systemd, create a private file `~/.local/share/haus-media/providers.env` with permissions 600 and a line `HAUS_TMDB_TOKEN=your_read_token`. Run `systemctl --user edit haus-media` and add the following drop-in.
+
+```ini
+[Service]
+EnvironmentFile=%h/.local/share/haus-media/providers.env
+```
+
+Restart the service, then enable online access only if desired. Without a token, video matching stays local. This product uses the TMDB API but is not endorsed or certified by TMDB. See Settings → Library metadata → Credits for provider attribution.
 
 ## Ubuntu deployment
 
@@ -133,7 +165,8 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 | Path | Purpose |
 | --- | --- |
 | `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
-| `server/main_test.go` | File discovery, authorization, seeking, restart and handoff tests |
+| `server/metadata.go`, `server/providers.go` | Local extraction, cache, settings and opt-in providers |
+| `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
 | `android/src/main/java/haus/media/` | Library UI, player controls and Cast discovery |
 | `android/src/main/res/` | Launcher artwork and Material icon vectors |
 | `deploy/` | Example service and Android installation helper |
@@ -156,7 +189,7 @@ Builds, signing files, local deployment notes, environment files and playback hi
 | Symptom | Check |
 | --- | --- |
 | Cannot connect | Confirm the LAN IP, port, current key, firewall and client isolation settings |
-| Missing titles | Check mounts and read permissions, wait for a scan and select Refresh. An unsuccessful rescan leaves the previous catalog in place |
+| Missing titles | Check mounts and read permissions, wait for a scan and refresh the library. An unsuccessful rescan leaves the previous catalog in place |
 | No resume entry | Use a seekable file with a known duration. Check the state directory is writable |
 | Playback fails | Try H.264/AAC in MP4 or an MP3. Device capabilities vary and the server does no transcoding |
 | No Cast receivers | Check multicast and Wi-Fi isolation. Keep the phone on the receiver's network |

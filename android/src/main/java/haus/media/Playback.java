@@ -80,7 +80,7 @@ final class Playback {
         frame.addView(heading,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         if(casting){
             controls.addView(app.label(app.cast.selected.displayName,16,MINT));
-            controls.addView(app.label("Keep Haus Media open while casting.",13,DIM));
+            controls.addView(app.label("Stay on Wi-Fi. Back stops casting.",13,DIM));
         }
         controls.addView(clock,-1,app.dp(28));
         seek.setProgressTintList(ColorStateList.valueOf(MINT));
@@ -115,6 +115,7 @@ final class Playback {
         media.setHWDecoderEnabled(true,false);
         if(position>0)media.addOption(":start-time="+(position/1000.0));
         player.play(media); // LibVLC retains the media and releases the caller's reference.
+        if(casting)CastService.start(this);
     }
 
     void castFailed(){
@@ -133,7 +134,8 @@ final class Playback {
                     tick.run();
                 }
                 paused=false;
-                video.setKeepScreenOn(true);
+                video.setKeepScreenOn(!casting);
+                CastService.update(this);
                 toggle.setImageResource(R.drawable.ic_pause);
                 app.describe(toggle,"Pause");
                 if(waves!=null){
@@ -145,7 +147,9 @@ final class Playback {
                 reveal();
                 break;
             case MediaPlayer.Event.Paused:
+                if(!paused){int p=current();dirty=true;save(p);}
                 paused=true;
+                CastService.update(this);
                 video.setKeepScreenOn(false);
                 toggle.setImageResource(R.drawable.ic_play_arrow);
                 app.describe(toggle,"Play");
@@ -218,6 +222,7 @@ final class Playback {
         target=Math.max(0,Math.min(target,duration-1));
         if(player.setTime(target)<0)return;
         position=target;
+        CastService.update(this);
         seekUntil=SystemClock.elapsedRealtime()+1200;
         dirty=true;save(target);reveal();
     }
@@ -261,6 +266,7 @@ final class Playback {
         if(closed)return;
         if(ready&&!finished&&!paused)save(current());
         closed=true;
+        CastService.stop(this);
         if(waves!=null)waves.stop();
         app.handler.removeCallbacks(hide);app.handler.removeCallbacks(tick);
         video.setKeepScreenOn(false);

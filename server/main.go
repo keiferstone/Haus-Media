@@ -25,6 +25,8 @@ type Bookmark struct {
 }
 
 type Item struct {
+	Details
+	FileTitle                           string
 	ID, Title, Folder, Category, Format string
 	Audio                               bool
 	path                                string
@@ -35,6 +37,7 @@ type Library struct {
 	items map[string]Item
 	marks map[string]Bookmark
 	file  string
+	meta  *metadata
 }
 
 var formats = map[string]string{
@@ -85,7 +88,8 @@ func (l *Library) scan(roots []string) error {
 				folder = category + "/" + folder
 			}
 			id := fmt.Sprintf("%x", sha256.Sum256([]byte(path)))
-			next[id] = Item{ID: id, Title: strings.ReplaceAll(strings.TrimSuffix(d.Name(), ext), "_", " "), Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path}
+			title := strings.ReplaceAll(strings.TrimSuffix(d.Name(), ext), "_", " ")
+			next[id] = Item{ID: id, Title: title, FileTitle: title, Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path}
 			return nil
 		})
 		if err != nil {
@@ -93,8 +97,16 @@ func (l *Library) scan(roots []string) error {
 		}
 	}
 	l.Lock()
+	for id := range next {
+		if old, ok := l.items[id]; ok {
+			next[id] = old
+		}
+	}
 	l.items = next
 	l.Unlock()
+	if l.meta != nil {
+		l.meta.schedule()
+	}
 	return nil
 }
 
@@ -192,6 +204,9 @@ func (l *Library) stream(w http.ResponseWriter, r *http.Request) {
 func (l *Library) routes(key string) http.Handler {
 	mux := http.NewServeMux()
 	prefix := "/" + key + "/"
+	if l.meta != nil {
+		l.meta.routes(mux, prefix)
+	}
 	mux.HandleFunc("GET "+prefix+"library", l.list)
 	mux.HandleFunc("GET "+prefix+"library/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -233,6 +248,9 @@ func main() {
 		}
 	}
 	l := &Library{file: *file}
+	if err := l.startMetadata(); err != nil {
+		log.Fatal(err)
+	}
 	if err := l.load(); err != nil {
 		log.Fatal(err)
 	}

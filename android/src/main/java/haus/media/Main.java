@@ -1,6 +1,7 @@
 package haus.media;
 
 import android.app.*;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import android.content.*;
 import android.content.res.*;
 import android.graphics.*;
@@ -25,11 +26,13 @@ public class Main extends Activity {
     String base, filter="All", query="";
     LinearLayout home, tabs;
     GridView grid;
+    SwipeRefreshLayout pull;
     TextView status;
     boolean tv, active;
     int generation;
     Playback playback;
     final CastPicker cast=new CastPicker(this);
+    final Metadata metadata=new Metadata(this);
     ImageButton castButton;
 
     public void onCreate(Bundle state) {
@@ -191,16 +194,15 @@ public class Main extends Activity {
         top.addView(brand,0,dp(48)); ((LinearLayout.LayoutParams)brand.getLayoutParams()).weight=1;
         if(tv){
             top.addView(button("Refresh",v->refresh(null))); gap(top,8);
-            top.addView(button("Server",v->setup()));
+            top.addView(button("Settings",v->metadata.menu()));
         }else{
-            top.addView(icon(R.drawable.ic_refresh,"Refresh library",v->refresh(null)));
-            top.addView(icon(R.drawable.ic_storage,"Server settings",v->setup()));
+            top.addView(icon(R.drawable.ic_settings,"Settings",v->metadata.menu()));
             castButton=icon(R.drawable.ic_cast,"Cast",v->cast.show());
             top.addView(castButton);
             paintCast();
         }
         home.addView(top); gap(home,10);
-        EditText search=field("Search titles and folders",query);
+        EditText search=field("Search titles, artists, albums…",query);
         LinearLayout bar=stack(false);
         GradientDrawable pill=shape(PANEL);pill.setCornerRadius(dp(28));
         bar.setBackground(pill);
@@ -226,7 +228,18 @@ public class Main extends Activity {
         grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
         grid.setAdapter(new Cards());
         grid.setOnItemClickListener((a,v,i,id)->refresh(shown.get(i).optString("ID")));
-        home.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+        grid.setOnItemLongClickListener((a,v,i,id)->{metadata.details(shown.get(i));return true;});
+        View results=grid;
+        if(!tv){
+            pull=new SwipeRefreshLayout(this);
+            pull.setColorSchemeColors(MINT);
+            pull.setProgressBackgroundColorSchemeColor(PANEL);
+            pull.setOnChildScrollUpCallback((parent,child)->grid.canScrollVertically(-1));
+            pull.setOnRefreshListener(()->refresh(null));
+            pull.addView(grid,-1,-1);
+            results=pull;
+        }
+        home.addView(results,new LinearLayout.LayoutParams(-1,0,1));
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void onTextChanged(CharSequence s,int a,int b,int c){}
@@ -244,6 +257,7 @@ public class Main extends Activity {
     }
     void refresh(String playId){
         int attempt=++generation;
+        if(pull!=null&&playId!=null)pull.setRefreshing(false);
         String endpoint=base+"library";
         status.setText(playId==null?"Updating library…":"Checking resume position…");
         io.execute(()->{
@@ -265,7 +279,15 @@ public class Main extends Activity {
                     all.clear();all.addAll(items);
                     buildTabs();applyFilter();
                 });
-            }catch(Exception e){runOnUiThread(()->{if(attempt==generation)status.setText("Server unavailable. Check Server or tap Refresh.");});}
+            }catch(Exception e){
+                runOnUiThread(()->{
+                    if(attempt==generation)status.setText(tv?"Server unavailable. Select Refresh to retry.":"Server unavailable. Pull down to retry.");
+                });
+            }finally{
+                runOnUiThread(()->{
+                    if(attempt==generation&&pull!=null)pull.setRefreshing(false);
+                });
+            }
         });
     }
     void buildTabs(){
@@ -309,7 +331,8 @@ public class Main extends Activity {
         for(JSONObject o:all){
             String category=o.optString("Category");
             boolean match=filter.equals("All")||filter.equals(category)||(filter.equals("Recent")&&o.optLong("Position")>0);
-            String full=category+" "+o.optString("Folder")+" "+o.optString("Title");
+            String full=category+" "+o.optString("Folder")+" "+o.optString("Title")+" "+o.optString("FileTitle")
+                +" "+o.optString("Artist")+" "+o.optString("Album")+" "+o.optString("Genre")+" "+o.optString("Year");
             if(match&&full.toLowerCase(Locale.ROOT).contains(q))shown.add(o);
         }
         if(filter.equals("Recent"))shown.sort((a,b)->Long.compare(b.optLong("Updated"),a.optLong("Updated")));
@@ -322,8 +345,8 @@ public class Main extends Activity {
         public long getItemId(int i){return i;}
         public View getView(int i,View recycled,ViewGroup parent){
             JSONObject o=getItem(i);
-            LinearLayout card=stack(true); pad(card,14,12);
-            card.setLayoutParams(new AbsListView.LayoutParams(-1,dp(166)));
+            LinearLayout card=stack(true); pad(card,10,10);
+            card.setLayoutParams(new AbsListView.LayoutParams(-1,dp(tv?248:234)));
             int tint=o.optBoolean("Audio")?0xffe7bd82:MINT;
             GradientDrawable normal=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{o.optBoolean("Audio")?0xff40332c:0xff203b40,PANEL});
@@ -337,13 +360,19 @@ public class Main extends Activity {
             format.setLetterSpacing(.08f);
             format.setCompoundDrawablesRelative(glyph(o.optBoolean("Audio")?R.drawable.ic_music:R.drawable.ic_movie,18,tint),null,null,null);
             format.setCompoundDrawablePadding(dp(6));
-            card.addView(format);
+            FrameLayout cover=new FrameLayout(Main.this);
+            cover.setBackground(shape(0x55000000));cover.setClipToOutline(true);
+            format.setGravity(Gravity.CENTER);
+            cover.addView(format,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+            metadata.art(cover,o);
+            card.addView(cover,-1,dp(tv?116:104));
             TextView title=label(o.optString("Title"),17,WHITE);
             title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);title.setTypeface(Typeface.DEFAULT_BOLD);
             card.addView(title,new LinearLayout.LayoutParams(-1,0,1));
             String folder=o.optString("Folder");
-            TextView meta=label(folder.isEmpty()?o.optString("Category"):folder.replace("/","  /  "),13,DIM);
-            meta.setSingleLine();meta.setEllipsize(TextUtils.TruncateAt.START);card.addView(meta);
+            String by=Metadata.join(o,"Artist","Album","Year");
+            TextView meta=label(!by.isEmpty()?by:folder.isEmpty()?o.optString("Category"):folder.replace("/","  /  "),13,DIM);
+            meta.setSingleLine();meta.setEllipsize(by.isEmpty()?TextUtils.TruncateAt.START:TextUtils.TruncateAt.END);card.addView(meta);
             int pos=o.optInt("Position");
             TextView play=label(pos>0?"Resume  "+time(pos):"Play",13,tint);
             play.setCompoundDrawablesRelative(glyph(R.drawable.ic_play_arrow,18,tint),null,null,null);
@@ -392,6 +421,6 @@ public class Main extends Activity {
         else super.onBackPressed();
     }
     protected void onResume(){super.onResume();active=true;if(home!=null&&playback==null)refresh(null);}
-    protected void onPause(){active=false;generation++;cast.dismiss();if(playback!=null)closePlayer();super.onPause();}
-    protected void onDestroy(){cast.release();super.onDestroy();}
+    protected void onPause(){active=false;generation++;cast.dismiss();if(pull!=null)pull.setRefreshing(false);if(playback!=null&&!CastService.running(playback))closePlayer();super.onPause();}
+    protected void onDestroy(){if(playback!=null)playback.close();metadata.close();cast.release();super.onDestroy();}
 }

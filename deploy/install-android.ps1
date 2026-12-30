@@ -13,5 +13,5 @@ if ([int]$api -lt 26) { throw 'Requires Android 8 or newer' }
 Invoke-DeviceCommand install -r $apk
 $version=Invoke-DeviceCommand shell dumpsys package haus.media | Select-String 'versionName=|versionCode='
 $version | ForEach-Object Line
-if (!($version -match 'versionName=0\.4')) { throw 'Could not verify installation' }
+if (!($version -match 'versionName=0\.5\.1')) { throw 'Could not verify installation' }
 Invoke-DeviceCommand shell am start -W -n haus.media/.Main
