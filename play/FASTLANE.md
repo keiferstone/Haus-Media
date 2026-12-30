@@ -68,3 +68,5 @@ From Actions → Google Play → Run workflow choose main and a numeric version 
 - **production** takes the exact code of the sole completed internal release, including 7 if tested. Verify the run title, tested code and source commit before approving the pending deployment in GitHub. This submits a full production rollout subject to Play eligibility, review and managed publishing. It never rebuilds, signs or uploads another binary. It stops on a different active internal code or an unfinished production rollout. Do not edit releases in Play Console during the run.
 
 A failed or interrupted submission may already have reached Play. Check the track in Play Console before retrying. For signing key rotation update the pinned upload certificate SHA-256 in the workflow as well as the secrets.
+
+Production also checks the GitHub run review history for explicit approval by keiferstone on play-production. If a run fails, start a new dispatch for a fresh approval. Reruns cannot reuse previous approvals.

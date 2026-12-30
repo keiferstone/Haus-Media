@@ -82,7 +82,27 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      actions: read
     steps:
+      - name: Require an explicit owner review for this production run
+        if: inputs.track == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "Start a new production dispatch for a fresh approval."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            python3 -c '
+          import json, sys
+          reviews = json.load(sys.stdin)
+          for review in reviews:
+              if review["state"] == "approved" and review["user"]["id"] == 1972691:
+                  if any(env["name"] == "play-production" for env in review["environments"]):
+                      sys.exit(0)
+          sys.exit("Missing production approval from keiferstone")
+          '
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
