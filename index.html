@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.png"><title>Haus Media · Server setup</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:0 5vw;max-width:60rem;background:#0d1017;color:#e0e6ef;font:17px/1.65 system-ui,sans-serif}header,footer,nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header,footer{padding:1.4rem 0;justify-content:space-between;border-bottom:1px solid #293243}footer{margin:4rem 0 2rem;border-top:1px solid #293243;border-bottom:0}header a,nav a{text-decoration:none}a{color:#86efbf;text-underline-offset:.2em}a:hover{text-decoration:underline}.brand{display:flex;align-items:center;font-weight:650;color:white;gap:.65rem}img{border-radius:12px}h1,h2{color:white;line-height:1.16;letter-spacing:-.03em}h1{font-size:clamp(2.15rem,6vw,3.6rem);margin:1rem 0}h2{margin-top:2.4rem}p{max-width:70ch}small{color:#aab6c9}.eyebrow{margin:3.2rem 0 0;letter-spacing:.16em;font-size:.8rem;font-weight:700;color:#86efbf}pre{padding:1.2rem;background:#1c2230;border-radius:14px;overflow:auto;font:14px/1.75 monospace}nav{margin:1.8rem 0}.download{display:inline-block;color:#0d1017;background:#86efbf;font-weight:700;padding:.75em 1.3em;border-radius:2rem}code{overflow-wrap:anywhere}
+</style></head><body>
+<header><a class="brand" href="./"><img src="icon.png" alt="" width="40" height="40">Haus Media</a><a href="privacy.html">Privacy policy</a></header><main><p class="eyebrow">UBUNTU SERVER</p>
+<h1>Your library at home</h1>
+<p>Play your own movies, music and audiobooks on Android and Android TV. Run Haus Media on a computer on your home network to share your library and resume playback across devices.</p>
+<nav><a class="download" href="https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip">Download for Ubuntu ↓</a><a href="https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS">SHA-256 checksums</a></nav>
+<small>Includes x86-64 and ARM64 binaries · <a href="https://github.com/keiferstone/Haus-Media/releases/latest">Release notes</a></small>
+<h2>Install the server</h2><p>Save both files in the same directory. Open a terminal there. These commands install support tools and prepare a private state directory.</p>
+<pre>sha256sum -c SHA256SUMS &amp;&amp; sudo apt install unzip ffmpeg &amp;&amp;
+unzip haus-ubuntu.zip -d haus-server &amp;&amp;
+cd haus-server &amp;&amp;
+sha256sum -c SHA256SUMS
+install -d -m 700 "$HOME/.local/share/haus-media"
+install -m 700 "haus-$(dpkg --print-architecture)" "$HOME/.local/share/haus-media/haus"
+hostname -I</pre>
+<p>Stop if verification fails. Replace the example IP with the computer’s LAN address and the path with a readable folder or mounted share. You can add more quoted paths. First-level folders within a single root become categories.</p>
+<pre>cd "$HOME/.local/share/haus-media" &amp;&amp;
+./haus -listen 192.168.1.20:8098 "/srv/media"</pre>
+<p>Leave the terminal open. Enter your address with port 8098 and the printed 12-character pairing key on both devices. Use a trusted LAN only. HTTP carries media and the key unencrypted. Restrict the firewall to the LAN and never forward the port. Everyone with the key can access the library and change shared settings.</p>
+<h2>Keep it running</h2>
+<p>For automatic startup, stop the foreground process with Ctrl+C. Edit the included haus-media.service.example to match your address and paths. From the extracted folder on a new installation run</p>
+<pre>mkdir -p ~/.config/systemd/user
+install -m 600 haus-media.service.example ~/.config/systemd/user/haus-media.service
+systemctl --user daemon-reload
+systemctl --user enable --now haus-media</pre>
+<p>By default the service follows your login session. Stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and key private. Back them up before updating. Online matching is optional under Settings → Library metadata.</p>
+</main><footer><a href="./">Server setup</a><a href="mailto:appsbykeif@gmail.com">appsbykeif@gmail.com</a><a href="https://github.com/keiferstone/Haus-Media">Source on GitHub</a></footer></body></html>
