@@ -9,7 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
-import androidx.compose.ui.graphics.Color
+import androidx.tv.material3.CardDefaults as TvCardDefaults
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -206,10 +206,14 @@ private fun TitleCard(
         }
     }
     if (tv) {
-        var focused by remember { mutableStateOf(false) }
-        androidx.tv.material3.Card(play, modifier.onFocusChanged { focused = it.isFocused }
-            .border(3.dp, if (focused) Ice else Color.Transparent, shape).padding(3.dp),
-            onLongClick = details, content = content)
+        androidx.tv.material3.Card(
+            play, modifier, onLongClick = details,
+            shape = TvCardDefaults.shape(shape = shape),
+            border = TvCardDefaults.border(
+                focusedBorder = androidx.tv.material3.Border(BorderStroke(3.dp, Ice), shape = shape)
+            ),
+            content = content
+        )
     } else Card(modifier.clip(shape).combinedClickable(onClickLabel = "Play", onClick = play,
         onLongClickLabel = "Title details", onLongClick = details), shape = shape, content = content)
 }
