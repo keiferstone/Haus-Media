@@ -2,7 +2,7 @@
 
 Stream your own movies, shows, music and audiobooks from Ubuntu to Android phones and Android TV. One server keeps a shared playback history, so you can pause on one device and resume on another. The same APK runs on both devices and includes LibVLC. No separate VLC installation is needed.
 
-**Android and server 1.1.0** · Android 8+ · Go 1.22+ · Trusted home networks
+**Android and server 1.1.0** · Android 8+ · Go 1.26+ · Trusted home networks
 
 [Quick start](#quick-start) · [Android setup](#android-setup) · [Ubuntu deployment](#ubuntu-deployment) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
