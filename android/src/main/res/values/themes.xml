@@ -1,0 +1,10 @@
+<resources>
+    <color name="haus_navy">#0B1320</color>
+    <!-- Only the launch window is platform-drawn. Compose owns all app surfaces. -->
+    <style name="HausLaunch" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/haus_navy</item>
+        <item name="android:colorAccent">#7CA9D1</item>
+        <item name="android:navigationBarColor">@color/haus_navy</item>
+        <item name="android:statusBarColor">@color/haus_navy</item>
+    </style>
+</resources>

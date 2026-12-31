@@ -65,7 +65,8 @@ The Play package is `com.keiferstone.hausmedia`. Local debug builds append `.deb
 | Requirement | Version or setting |
 | --- | --- |
 | Device | Android 8.0 or later, API 26+ |
-| Java | JDK 17 recommended. Set `JAVA_HOME` to the JDK directory |
+| Android client | Kotlin 2.2.21 and Jetpack Compose. Gradle resolves the compiler and dependencies |
+| Java toolchain | JDK 17 recommended. Set `JAVA_HOME` to the JDK directory |
 | Build tools | Gradle 8.13, Android SDK Platform 37, Build Tools 35.0.0 |
 | SDK location | Set `ANDROID_HOME` or configure the SDK in Android Studio |
 | First build | Access to Google Maven, Maven Central and the Gradle Plugin Portal |
@@ -88,6 +89,28 @@ On Windows, the PowerShell helpers build, verify, copy the APK to `dist/Haus.apk
 ```
 
 Fresh builds use Android's debug signing key. To reuse the custom debug key, restore `.build/debug.jks` and its matching password in `.build/debug-password.local` before building. Keep both private and backed up. Use a separate release key for distribution.
+
+### Android build size
+
+Release builds use R8 optimization, code shrinking and resource shrinking with obfuscation disabled. Keep the LibVLC JNI rules in `android/proguard-rules.pro` when updating the player. Debug builds skip shrinking. The universal debug APK contains native libraries for all supported CPU architectures. Google Play delivers the matching native libraries from the release bundle. Sample media stays available offline.
+
+### Android client and tests
+
+The phone and TV share the same activity, navigation graph, Kotlin view model and library client. Compose Material 3 provides touch controls. TV Material uses D-pad focus, larger screen margins and a separate theme with the same palette. The only embedded Android View is LibVLC’s video surface. Playback progress writes and title reads share an ordered coroutine dispatcher.
+
+Run the unit tests, build both debug APKs and check the release locally.
+
+```sh
+gradle -p android testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease lintRelease
+```
+
+Use a disposable emulator with a clean debug app for the Compose tests. They use sample bookmarks and exercise the Cast picker. Replace DEVICE_SERIAL with that emulator’s serial. Use a landscape display at least 460 dp wide for the TV focus check.
+
+```sh
+adb -s DEVICE_SERIAL install -r android/build/outputs/apk/debug/HausMedia-debug.apk
+adb -s DEVICE_SERIAL install -r android/build/outputs/apk/androidTest/debug/HausMedia-debug-androidTest.apk
+adb -s DEVICE_SERIAL shell am instrument -w com.keiferstone.hausmedia.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
 
 ### Connect and test resume
 
@@ -182,7 +205,8 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 | `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
 | `server/metadata.go`, `server/providers.go` | Local extraction, cache, settings and opt-in providers |
 | `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
-| `android/src/main/java/haus/media/` | Library UI, player controls and Cast discovery |
+| `android/src/main/kotlin/haus/media/` | Shared data and playback, Compose screens, phone and TV themes, Cast service and discovery |
+| `android/src/test/`, `android/src/androidTest/` | JVM tests and emulator UI tests |
 | `android/src/main/res/` | Launcher artwork and Material icon vectors |
 | `deploy/` | Example service and Android installation helper |
 

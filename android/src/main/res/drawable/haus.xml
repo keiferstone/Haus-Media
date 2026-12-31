@@ -1,5 +1,5 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="72dp" android:height="72dp" android:viewportWidth="72" android:viewportHeight="72">
-<path android:fillColor="#10151e" android:pathData="M0,0h72v72H0z"/>
-<path android:fillColor="#83f1bf" android:pathData="M12,31L36,11 60,31V59H12z"/>
-<path android:fillColor="#10151e" android:pathData="M30,28L48,39 30,50z"/>
-</vector>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/haus_navy"/>
+    <foreground android:drawable="@drawable/haus_fold"/>
+    <monochrome android:drawable="@drawable/haus_mono"/>
+</adaptive-icon>

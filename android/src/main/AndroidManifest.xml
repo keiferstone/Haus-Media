@@ -9,8 +9,8 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
-    <application android:label="Haus Media" android:icon="@drawable/haus" android:banner="@drawable/play_banner"
-        android:allowBackup="false" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:label="Haus Media" android:icon="@drawable/haus" android:roundIcon="@drawable/haus" android:banner="@drawable/play_banner"
+        android:allowBackup="false" android:usesCleartextTraffic="true" android:theme="@style/HausLaunch">
         <service android:name="haus.media.CastService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <activity android:name="haus.media.Main" android:launchMode="singleTop" android:banner="@drawable/play_banner" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize">
             <intent-filter>

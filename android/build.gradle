@@ -1,12 +1,22 @@
 import java.security.MessageDigest
-plugins { id 'com.android.application' version '8.13.2' }
+plugins {
+    id 'com.android.application' version '8.13.2'
+    id 'org.jetbrains.kotlin.android' version '2.2.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.2.21'
+}
 repositories { google(); mavenCentral() }
 android {
+    buildFeatures { compose true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
     namespace 'haus.media'
     compileSdk 37
     packaging { jniLibs { useLegacyPackaging = false } }
     defaultConfig {
         applicationId 'com.keiferstone.hausmedia'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         minSdk 26
         targetSdk 36
         versionCode providers.environmentVariable('PLAY_VERSION_CODE').orElse('9').get().toInteger()
@@ -35,12 +45,31 @@ android {
         debug { applicationIdSuffix '.debug' }
         release {
             debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingConfigs.findByName('upload')) signingConfig signingConfigs.upload
         }
     }
 }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
 dependencies {
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation platform('androidx.compose:compose-bom:2026.03.00')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.tv:tv-material:1.1.0'
+    implementation 'androidx.activity:activity-compose:1.12.3'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0'
+    implementation 'androidx.navigation:navigation-compose:2.9.7'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation platform('androidx.compose:compose-bom:2026.03.00')
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
     if (gradle.startParameter.offline && file('../.build/vlc.aar').exists()) {
         def checksum = MessageDigest.getInstance('SHA-256')
         file('../.build/vlc.aar').withInputStream { input ->
@@ -54,7 +83,4 @@ dependencies {
     } else {
         implementation('org.videolan.android:libvlc-all:3.7.8') { transitive = false }
     }
-    implementation 'androidx.core:core:1.13.1'
-    implementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.3'
-    implementation 'androidx.collection:collection:1.4.2'
 }

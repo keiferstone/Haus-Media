@@ -5,6 +5,7 @@ $web='dist/website'
 $srv=Join-Path '.build' ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Force $web,$srv | Out-Null
 Copy-Item play/index.html $web
+Copy-Item play/artwork/512.png "$web/icon.png"
 $policy=[Net.WebUtility]::HtmlEncode((Get-Content android/src/main/assets/privacy.txt -Raw))
 $head=(Get-Content play/index.html -Raw).Split('<h1>')[0].Replace('Server setup','Privacy policy')
 "$head<main style='white-space:pre-wrap'>$policy</main></html>" | Set-Content "$web/privacy.html"

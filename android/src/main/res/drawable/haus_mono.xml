@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+        android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Optical centering compensates for the wider base of the house. -->
+    <group android:translateY="-2.5">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M30,49 L54,30 78,49 V61 L75,58.6 V78 H33 V58.6 L30,61 Z M48,55 Q48,53.6 49.2,54.3 L62,62 Q63.2,62.7 62,63.4 L49.2,71 Q48,71.7 48,70.3 Z"/>
+    </group>
+</vector>
