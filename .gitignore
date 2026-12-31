@@ -95,3 +95,5 @@ gha-creds-*.json
 *service-account*.json
 *play-credentials*.json
 *.p12.b64
+*.access.json
+.haus-access-*

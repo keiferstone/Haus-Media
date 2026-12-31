@@ -100,7 +100,7 @@ final class Metadata {
             .setItems(actions,(d,i)->{
                 if(i==0)settings();else if(i==1)app.setup();else if(i==2)app.privacy();
                 else if(i==3)new AlertDialog.Builder(app).setTitle("Forget server?")
-                    .setMessage("Remove the saved address and pairing key from this device. Shared progress stays on your server.")
+                    .setMessage("Remove the saved address and device credential from this device. Shared progress stays on your server.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Forget",(dialog,n)->app.forget()).show();
                 else app.refresh(null);
             }).setNegativeButton("Cancel",null).show();

@@ -35,9 +35,9 @@ func call(t *testing.T, m *metadata, path, body string, code int) string {
 	if body != "" {
 		method = "PUT"
 	}
-	req := httptest.NewRequest(method, "/paired/"+path, strings.NewReader(body))
+	req := httptest.NewRequest(method, "/"+path, strings.NewReader(body))
 	w := httptest.NewRecorder()
-	m.l.routes("paired").ServeHTTP(w, req)
+	m.l.routes().ServeHTTP(w, req)
 	if w.Code != code {
 		t.Fatalf("%s status %d, wanted %d", path, w.Code, code)
 	}

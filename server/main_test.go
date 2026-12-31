@@ -38,7 +38,7 @@ func TestHandoff(t *testing.T) {
 			r.Header.Set("Range", "bytes=3-6")
 		}
 		w := httptest.NewRecorder()
-		l.routes("pair").ServeHTTP(w, r)
+		l.routes().ServeHTTP(w, r)
 		if w.Code != code {
 			t.Fatalf("%s got %d: %s", path, w.Code, w.Body.String())
 		}
@@ -46,7 +46,7 @@ func TestHandoff(t *testing.T) {
 	}
 	list := func() Item {
 		var items []Item
-		data := serve("GET", "/pair/library", "", 200)
+		data := serve("GET", "/library", "", 200)
 		if err := json.Unmarshal([]byte(data), &items); err != nil || len(items) != 1 || strings.Contains(data, root) {
 			t.Fatal(data)
 		}
@@ -57,15 +57,15 @@ func TestHandoff(t *testing.T) {
 	if i.Category != "TV Shows" || i.Title != "Episode 01" || i.Folder != "TV Shows/Series/Season 1" {
 		t.Fatal(i)
 	}
-	if serve("GET", "/pair/media/"+i.ID, "", 206) != "3456" {
+	if serve("GET", "/media/"+i.ID, "", 206) != "3456" {
 		t.Fatal("seek")
 	}
-	path := "/pair/progress/" + i.ID
+	path := "/progress/" + i.ID
 	serve("PUT", path, `{"Duration":100000,"Position":-1}`, 400)
 	serve("PUT", path, `{"Duration":100000,"Position":32000,"Version":0}`, 200)
 	l = open()
 	var resumed Item
-	if err := json.Unmarshal([]byte(serve("GET", "/pair/library/"+i.ID, "", 200)), &resumed); err != nil || resumed.Position != 32000 || resumed.Version != 1 {
+	if err := json.Unmarshal([]byte(serve("GET", "/library/"+i.ID, "", 200)), &resumed); err != nil || resumed.Position != 32000 || resumed.Version != 1 {
 		t.Fatal(resumed, err)
 	}
 	if b := list(); b.Position != 32000 || b.Version != 1 {
@@ -84,5 +84,5 @@ func TestHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	l = open()
-	serve("GET", "/pair/media/"+i.ID, "", 404)
+	serve("GET", "/media/"+i.ID, "", 404)
 }

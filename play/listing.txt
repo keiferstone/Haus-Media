@@ -26,4 +26,4 @@ Support
 appsbykeif@gmail.com
 
 Release notes for en-US
-Browse and search your home library, play videos and audio on phones and Android TV, and resume across devices. Try the sample library before connecting a server.
+Find your server automatically and approve phones and TVs from the dashboard at haus.local:8098. Manage individual devices or choose Open on LAN for trusted networks. Update both the server and app to v1.1.0 and reconnect each device.

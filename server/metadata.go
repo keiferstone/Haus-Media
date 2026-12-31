@@ -142,8 +142,8 @@ func atomicFile(path string, data []byte) error {
 	}
 	return os.Rename(path+".tmp", path)
 }
-func (m *metadata) routes(mux *http.ServeMux, prefix string) {
-	mux.HandleFunc("GET "+prefix+"settings", func(w http.ResponseWriter, r *http.Request) {
+func (m *metadata) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		_, probe := exec.LookPath("ffprobe")
@@ -154,7 +154,7 @@ func (m *metadata) routes(mux *http.ServeMux, prefix string) {
 			Processed                 int
 		}{m.opts, m.busy, probe == nil, ff == nil, os.Getenv("HAUS_TMDB_TOKEN") != "", m.done})
 	})
-	mux.HandleFunc("PUT "+prefix+"settings", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /settings", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			options
 			Refresh, Clear bool
@@ -215,7 +215,7 @@ func (m *metadata) routes(mux *http.ServeMux, prefix string) {
 		}
 		json.NewEncoder(w).Encode(m.opts)
 	})
-	mux.HandleFunc("PUT "+prefix+"lookup/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /lookup/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var fix correction
 		if r.ContentLength != 0 && json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&fix) != nil {
 			http.Error(w, "Invalid query", 400)
@@ -252,7 +252,7 @@ func (m *metadata) routes(mux *http.ServeMux, prefix string) {
 			http.Error(w, "Busy", 429)
 		}
 	})
-	mux.HandleFunc("GET "+prefix+"art/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /art/{id}", func(w http.ResponseWriter, r *http.Request) {
 		m.l.RLock()
 		art := m.l.items[r.PathValue("id")].Art
 		m.l.RUnlock()

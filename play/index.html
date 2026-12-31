@@ -15,12 +15,17 @@ hostname -I</pre>
 <p>Stop if verification fails. Replace the example IP with the computer’s LAN address and the path with a readable folder or mounted share. You can add more quoted paths. First-level folders within a single root become categories.</p>
 <pre>cd "$HOME/.local/share/haus-media"
 ./haus -listen 192.168.1.20:8098 "/srv/media"</pre>
-<p>Leave the terminal open. Enter your address with port 8098 and the printed 12-character pairing key on both devices. Use a trusted LAN only. HTTP carries media and the key unencrypted. Restrict the firewall to the LAN and never forward the port. Everyone with the key can access the library and change shared settings.</p>
+<h2>Set up the dashboard</h2>
+<p>Leave the server running and open <a href="http://haus.local:8098">haus.local:8098</a> on the same trusted home network. If the name does not resolve, use the server’s LAN IP with port 8098. Create a unique administrator password of at least 12 characters right away. The first person to complete setup controls the server.</p>
+<h2>Connect your devices</h2>
+<p>Choose the server in Haus Media on your phone or TV. In the dashboard check the device name and address, then select <strong>Approve</strong> within five minutes. You can revoke access later. Allow local multicast on UDP 5353 for discovery.</p>
+<p><strong>Approve device</strong> is the default. Choose <strong>Open on LAN</strong> only if everyone on your local network should have access to your media, progress and library settings. The dashboard still requires a password. Switch back to block new guest requests.</p>
+<p>HTTP sends passwords, credentials and media unencrypted. Restrict the firewall to a trusted home network and never forward the port. When upgrading to v1.1.0, update both the server and apps and approve each device again. Your existing library and progress stay on the server.</p>
 <h2>Keep it running</h2>
 <p>For automatic startup, stop the foreground process with Ctrl+C. Edit the included haus-media.service.example to match your address and paths. From the extracted folder on a new installation run</p>
 <pre>mkdir -p ~/.config/systemd/user
 install -m 600 haus-media.service.example ~/.config/systemd/user/haus-media.service
 systemctl --user daemon-reload
 systemctl --user enable --now haus-media</pre>
-<p>By default the service follows your login session. Stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and key private. Back them up before updating. Online matching is optional under Settings → Library metadata.</p>
+<p>By default the service follows your login session. Stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and progress.json.access.json private. Back them up before updating. Online matching is optional under Settings → Library metadata.</p>
 <p><a href="privacy.html">Privacy policy</a> · <a href="mailto:appsbykeif@gmail.com">appsbykeif@gmail.com</a></p></html>

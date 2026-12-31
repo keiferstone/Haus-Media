@@ -2,7 +2,7 @@
 
 Stream your own movies, shows, music and audiobooks from Ubuntu to Android phones and Android TV. One server keeps a shared playback history, so you can pause on one device and resume on another. The same APK runs on both devices and includes LibVLC. No separate VLC installation is needed.
 
-**Android 1.0.0 candidate** · Android 8+ · Go 1.22+ · Trusted home networks
+**Android and server 1.1.0** · Android 8+ · Go 1.22+ · Trusted home networks
 
 [Quick start](#quick-start) · [Android setup](#android-setup) · [Ubuntu deployment](#ubuntu-deployment) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
@@ -20,9 +20,17 @@ install -d -m 700 "$HOME/.local/share/haus-media"
   -state "$HOME/.local/share/haus-media/progress.json" /srv/media
 ```
 
-Wait for the initial scan. The terminal prints a file count and a **12-character pairing key**. Leave the process running while connecting the apps. Press Ctrl+C to stop it before deploying the service.
+### Set up the dashboard
 
-**Network privacy** — HTTP carries the pairing key in the URL and streams media in clear text. Anyone with the key and network access can read the library and update progress. Limit TCP 8098 to your trusted LAN, avoid port forwarding, and redact URLs and startup output from shared logs. The default `-listen :8098` binds all interfaces. Use `127.0.0.1:8098` for tests confined to one machine.
+1. Wait for the scan and visit [haus.local:8098](http://haus.local:8098) on the same trusted network. If your browser cannot resolve local names, open the server’s LAN IP and port instead. For multiple servers, use their individual addresses.
+2. **Set the administrator password immediately.** The first browser on the local subnet to finish setup controls this server. Use a unique password of at least 12 characters. Restrict access to trusted devices during setup. Administrator sessions last up to 30 days and end on sign-out or restart.
+3. Open Haus Media on a phone or Android TV and choose the discovered server. In the dashboard, match the device name and address to the request, then select **Approve**. The app opens automatically. Pending requests expire after five minutes. Device names are self-reported.
+
+**Approve device** is the default. The dashboard lists approved devices and their last recorded activity. **Revoke** blocks subsequent requests. A stream already in progress may finish. Forgetting the server on a device clears local access only.
+
+**Open on LAN** lets anyone on the directly connected private network browse and stream files, update shared progress and change metadata settings. The dashboard still requires an administrator password. Guest access ends after 24 hours of inactivity or a server restart. Selecting **Require approval** immediately blocks new guest requests and preserves explicit approvals. Guests can reconnect while the LAN is open.
+
+Use HTTP only on trusted networks. Passwords, device credentials and media travel unencrypted. Restrict TCP 8098 to the home network and never forward it publicly. Keep request URLs private. The app discovers servers with mDNS over UDP 5353. Allow multicast between your phone, TV and server. Use a DHCP reservation to keep the address stable. Press Ctrl+C before installing the user service.
 
 ### Organize the library
 
@@ -50,9 +58,9 @@ The server scans recursively at startup and every two minutes. It skips hidden e
 
 ## Android setup
 
-Choose **Explore sample library** on the welcome screen to browse six bundled silent videos without a server. Sample progress stays on this device. Choose **Exit sample** to pair a server.
+Choose **Explore sample library** on the welcome screen to browse six bundled silent videos without a server. Sample progress stays on this device. Choose **Exit sample** to find your server.
 
-The Play package is `com.keiferstone.hausmedia`. Local debug builds append `.debug`. Both install separately from the original `haus.media` package. Pair each installation separately to use shared server history. See [Google Play release instructions](play/README.md) for signing, store assets and review steps.
+The Play package is `com.keiferstone.hausmedia`. Local debug builds append `.debug`. Both install separately from the original `haus.media` package. Authorize each installation separately to use shared server history. See [Google Play release instructions](play/README.md) for signing, store assets and review steps.
 
 | Requirement | Version or setting |
 | --- | --- |
@@ -81,9 +89,9 @@ On Windows, the PowerShell helpers build, verify, copy the APK to `dist/Haus.apk
 
 Fresh builds use Android's debug signing key. To reuse the custom debug key, restore `.build/debug.jks` and its matching password in `.build/debug-password.local` before building. Keep both private and backed up. Use a separate release key for distribution.
 
-### Pair and test resume
+### Connect and test resume
 
-1. Connect the phone and TV to the server's LAN. Enter the same address, such as `192.168.1.20:8098`, and pairing key on both.
+1. Choose the same server on both devices and approve each in the dashboard.
 2. Start a seekable MP4 on the phone, play for about 30 seconds, then pause.
 3. On the TV, select **Refresh → Recent**. Open the same title and check the position.
 4. Skip forward 30 seconds, rewind 10 seconds and pause. Close the old phone player and reopen the title to check the reverse handoff.
@@ -104,11 +112,11 @@ ffmpeg -version
 ffprobe -version
 ```
 
-Go to **Settings → Library metadata** on either device. Settings affect every paired client. The server processes files in the background and caches results beside the state file in `progress.json.metadata/`. On mobile, pull down from the top of the results grid to refresh, or use **Settings → Refresh library**. On TV, select **Refresh**. The first pass can take several minutes or longer on a large collection. Playback and existing bookmarks remain available.
+Go to **Settings → Library metadata** on either device. Settings affect every connected client. The server processes files in the background and caches results beside the state file in `progress.json.metadata/`. On mobile, pull down from the top of the results grid to refresh, or use **Settings → Refresh library**. On TV, select **Refresh**. The first pass can take several minutes or longer on a large collection. Playback and existing bookmarks remain available.
 
 - **Local by default.** FFprobe reads titles, artists, albums, genres, years and track numbers. The server also reads matching XML `.nfo` sidecars, `movie.nfo` and `album.nfo`. Title-specific images, local covers such as `poster.jpg`, `folder.jpg` or `cover.png`, and embedded artwork take priority over downloads. FFmpeg creates a small video frame when no cover is available.
 - **Online lookups are off by default.** Enable them and save to permit manual matching. Hold a card or the remote's center button, select **Match**, and enter a title, series name or `Artist | Album`. Select **Local only** to clear an incorrect match and exclude that file from future automatic matching. Refresh the library after a lookup.
-- **Automatic matching and artwork downloads are separate choices.** Automatic mode queries music releases and video titles. Lookups may send titles, years, album and artist names derived from tags, filenames or folders. Artwork requests use provider IDs or image paths. Media files, pairing keys and bookmarks are excluded. Any paired client can change these shared settings.
+- **Automatic matching and artwork downloads are separate choices.** Automatic mode queries music releases and video titles. Lookups may send titles, years, album and artist names derived from tags, filenames or folders. Artwork requests use provider IDs or image paths. Media files, device credentials and bookmarks are excluded. Any connected client can change these shared settings.
 - **Turning online access off** cancels active lookups and rebuilds the cache locally. **Clear caches and go offline** does this even when already offline. Per-file correction choices persist. **Refresh metadata and artwork** rebuilds the cache using the current switches and can repeat automatic lookups. Use this after editing an existing sidecar, installing FFmpeg or changing provider credentials. Manual matches can require a new lookup after a rebuild.
 
 | Provider | Use |
@@ -158,16 +166,19 @@ systemctl --user status haus-media
 journalctl --user -u haus-media -n 30
 ```
 
-The unit suppresses standard output to keep the pairing key out of the journal. Read the key privately from `~/.local/share/haus-media/progress.json.key`. To start at boot and stay running after logout, enable user lingering with `loginctl enable-linger "$USER"` if appropriate. This may require administrator approval.
+Open the dashboard as described above. To start at boot and stay running after logout, enable user lingering with `loginctl enable-linger "$USER"` if appropriate. This may require administrator approval.
 
 ### Updates and backups
 
-Stop the service with `systemctl --user stop haus-media`. Back up `progress.json` and `progress.json.key` privately, replace only the executable, then run `systemctl --user start haus-media`. Progress is created after the first successful save. Use the same state path and media mounts across restarts. To revoke a key, stop the service, move the key file aside, restart and reconnect each device.
+Stop the service with `systemctl --user stop haus-media`. Back up `progress.json`, its metadata directory and `progress.json.access.json` privately. Replace the binary and run `systemctl --user start haus-media`. Keep the state path and mounts unchanged.
+
+**Upgrading to v1.1.0** requires updating the server and all clients together. Existing shared credentials stop working. Create a dashboard password and approve each installation. Progress and local metadata remain in place. Older clients cannot connect. For a forgotten administrator password, stop the service, move the access file to a private backup location, restart on an isolated network and set up access again. This clears all device approvals.
 
 ## Development
 
 | Path | Purpose |
 | --- | --- |
+| `server/access.go`, `server/dashboard.*`, `server/discovery.go` | LAN access, administrator login, device approval and mDNS |
 | `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
 | `server/metadata.go`, `server/providers.go` | Local extraction, cache, settings and opt-in providers |
 | `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
@@ -177,7 +188,7 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 
 Run `go test -count=1 ./server` and `go vet ./server` before committing server changes. For Android changes, build the APK and repeat the phone-to-TV test above. Check touch targets, remote focus, the search field and Cast discovery.
 
-The server uses only the Go standard library. All routes start with `/{key}/`. Treat full request URLs as secrets.
+The server advertises `_hausmedia._tcp.local.` and answers `haus.local` queries using mDNS. Android posts a model name and a random per-installation credential to `/connect` and polls for approval. The routes below use `/device/{credential}/`. Treat complete URLs as secrets.
 
 | Request | Result |
 | --- | --- |
@@ -192,7 +203,8 @@ Builds, signing files, local deployment notes, environment files and playback hi
 
 | Symptom | Check |
 | --- | --- |
-| Cannot connect | Confirm the LAN IP, port, current key, firewall and client isolation settings |
+| Server missing | Check UDP 5353 multicast, the server’s private IPv4 binding, Wi-Fi isolation and the server version. Use **Search again** after restoring multicast |
+| Cannot connect | Confirm the LAN IP, port, device approval, firewall and client isolation settings |
 | Missing titles | Check mounts and read permissions, wait for a scan and refresh the library. An unsuccessful rescan leaves the previous catalog in place |
 | No resume entry | Use a seekable file with a known duration. Check the state directory is writable |
 | Playback fails | Try H.264/AAC in MP4 or an MP3. Device capabilities vary and the server does no transcoding |

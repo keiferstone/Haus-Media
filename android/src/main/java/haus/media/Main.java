@@ -41,7 +41,7 @@ public class Main extends Activity {
     @android.annotation.TargetApi(33)
     void syncBack(){
         if(removeBack!=null){removeBack.run();removeBack=null;}
-        if(playback==null&&(home!=null||base.isEmpty()))return;
+        if(playback==null&&(home!=null||(base.isEmpty()&&!entering)))return;
         android.window.OnBackInvokedCallback callback=this::navigateBack;
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback);
@@ -52,10 +52,15 @@ public class Main extends Activity {
         super.onCreate(state);
         prefs=getSharedPreferences("haus",0);
         base=prefs.getString("base","");
+        if(!base.isEmpty()&&!base.contains("/device/")){
+            prefs.edit().remove("host").remove("base").apply();
+            base="";
+        }
         tv=(getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)==Configuration.UI_MODE_TYPE_TELEVISION;
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         if(base.isEmpty()) setup(); else library();
+
     }
 
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -144,48 +149,27 @@ public class Main extends Activity {
         setContentView(root);
         if(Build.VERSION.SDK_INT>=33)syncBack();
     }
+    Nearby nearby;
+    boolean entering;
     void setup(){
+        cancelRequest();
+        if(nearby!=null)nearby.stop();
+        entering=false;
         generation++; home=null;
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout box=stack(true); pad(box,tv?140:26,32);
         scroll.addView(box);
-        box.addView(label("H A U S    /    M E D I A",14,MINT)); gap(box,22);
+        box.addView(label("H A U S    /    M E D I A",14,MINT)); gap(box,18);
         box.addView(label("Connect your library",28,WHITE)); gap(box,10);
-        box.addView(label("Enter your Haus Media server address and pairing key. Use HTTP only on trusted Wi-Fi. Your key and media travel unencrypted over HTTP.",15,DIM)); gap(box,16);
-        EditText host=field("192.168.1.20:8098",prefs.getString("host",""));
-        EditText key=field("Pairing key","");
-        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(host); gap(box,12); box.addView(key); gap(box,18);
-        TextView message=label("",15,DIM);
-        message.setVisibility(View.GONE);
-        message.setPadding(0,dp(12),0,0);
-        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        TextView connect=button("Connect",v->{
-            message.setVisibility(View.VISIBLE);
-            String input=host.getText().toString().trim().replaceFirst("/$","");
-            boolean tls=input.startsWith("https://");
-            String address=input.replaceFirst("^https?://","");
-            String code=key.getText().toString().trim().toLowerCase(Locale.ROOT);
-            if(!address.matches("[a-zA-Z0-9.-]+(:[0-9]{1,5})?")||!code.matches("[a-f0-9]{12}")){
-                message.setText("Enter a hostname or IPv4 address and the 12-character key."); return;
-            }
-            String url=(tls?"https://":"http://")+address+(address.contains(":")||tls?"":":8098")+"/"+code+"/";
-            message.setText("Connecting…");
-            int attempt=++generation;
-            io.execute(()->{
-                try {
-                    new JSONArray(request(url+"library",null));
-                    runOnUiThread(()->{
-                        if(attempt!=generation)return;
-                        base=url;
-                        prefs.edit().putString("base",base).putString("host",input).apply();
-                        filter="All"; query=""; all.clear(); library(); refresh(null);
-                    });
-                }catch(Exception e){runOnUiThread(()->{if(attempt==generation)message.setText("Connection failed. Check your Wi-Fi, address and key.");});}
-            });
-        });
-        box.addView(connect,-1,-2); box.addView(message);
+        box.addView(label("Choose your server on a trusted home network. HTTP connections are unencrypted.",15,DIM)); gap(box,18);
+        TextView status=label("",15,MINT);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        box.addView(status); gap(box,10);
+        LinearLayout rows=stack(true);
+        box.addView(rows,-1,-2);
+        nearby=new Nearby(this,rows,status);
+        box.addView(button("Search again",v->{nearby.stop();nearby.start();}),-1,-2);
         gap(box,12);
         if(base.isEmpty()){
             box.addView(button("Explore sample library",v->{
@@ -200,6 +184,101 @@ public class Main extends Activity {
             box.addView(button("Cancel",v->{generation++;library();refresh(null);}),-1,-2);
         }
         display(scroll);
+        if(active)nearby.start();
+    }
+
+    private Runnable poll;
+    private String pendingRoot, pendingToken;
+    private void cancelRequest(){
+        if(poll!=null)handler.removeCallbacks(poll);
+        poll=null;
+        if(pendingRoot==null)return;
+        String root=pendingRoot,token=pendingToken;
+        pendingRoot=null;pendingToken=null;
+        io.execute(()->{
+            try{request(root+"connect",deviceRequest(token).put("cancel",true),"POST");}
+            catch(Exception ignored){}
+        });
+    }
+
+    private JSONObject deviceRequest(String token)throws JSONException{
+        return new JSONObject().put("name",Build.MODEL+(tv?" (TV)":" (phone)")).put("token",token);
+    }
+
+    void connection(String address){
+        if(base.startsWith("http://"+address+"/device/")){
+            generation++;library();refresh(null);return;
+        }
+        nearby.stop();
+        entering=true;
+        int attempt=++generation;
+        String root="http://"+address+"/";
+        byte[] bytes=new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        String token=String.format(Locale.ROOT,"%064x",new java.math.BigInteger(1,bytes));
+        pendingRoot=root;
+        pendingToken=token;
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout box=stack(true);pad(box,tv?140:26,28);
+        scroll.addView(box);
+        box.addView(label("H A U S    /    M E D I A",14,MINT));gap(box,18);
+        TextView title=label("Connecting…",26,WHITE);
+        box.addView(title);gap(box,10);
+        box.addView(label(address,17,MINT));gap(box,12);
+        TextView message=label("Checking server access…",16,DIM);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        box.addView(message);gap(box,18);
+        TextView open=button("Open dashboard",v->{
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(root)));}
+            catch(ActivityNotFoundException e){toast("Open "+root+" in a browser.");}
+        });
+        open.setVisibility(View.GONE);
+        box.addView(open,-1,-2);
+        gap(box,10);
+        box.addView(button("Back to servers",v->setup()),-1,-2);
+        display(scroll);
+        long until=SystemClock.elapsedRealtime()+300000;
+        poll=()->{
+            if(attempt!=generation||!active||poll==null)return;
+            if(SystemClock.elapsedRealtime()>=until){
+                title.setText(R.string.expired_title);
+                message.setText(R.string.expired_message);
+                cancelRequest();return;
+            }
+            io.execute(()->{
+                String answer;
+                try{answer=new JSONObject(request(root+"connect",deviceRequest(token),"POST")).getString("state");}
+                catch(Exception e){answer="error";}
+                String state=answer;
+                runOnUiThread(()->{
+                    if(attempt!=generation||poll==null)return;
+                    handler.removeCallbacks(poll);
+                    if("allowed".equals(state)){
+                        pendingRoot=null;pendingToken=null;poll=null;
+                        base=root+"device/"+token+"/";
+                        prefs.edit().putString("base",base).apply();
+                        filter="All";query="";all.clear();library();if(active)refresh(null);
+                    }else if("denied".equals(state)){
+                        title.setText(R.string.denied_title);
+                        message.setText(R.string.denied_message);
+                        cancelRequest();
+                    }else if("pending".equals(state)||"setup".equals(state)){
+                        boolean first=state.equals("setup");
+                        title.setText(first?R.string.setup_title:R.string.approval_title);
+                        message.setText(first?getString(R.string.setup_message,root):
+                            getString(R.string.approval_message,Build.MODEL,root));
+                        if(!tv)open.setVisibility(View.VISIBLE);
+                        if(active)handler.postDelayed(poll,2500);
+                    }else{
+                        title.setText(R.string.connection_failed);
+                        message.setText(R.string.connection_help);
+                        cancelRequest();
+                    }
+                });
+            });
+        };
+        poll.run();
     }
 
     void privacy(){
@@ -213,24 +292,33 @@ public class Main extends Activity {
         all.clear();shown.clear();metadata.reset();setup();
     }
     static String request(String url,JSONObject body)throws Exception{
+        return request(url,body,"PUT");
+    }
+    static String request(String url,JSONObject body,String method)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(4000); c.setReadTimeout(8000); c.setInstanceFollowRedirects(false);
         try{
             if(body!=null){
-                c.setRequestMethod("PUT"); c.setDoOutput(true);
+                c.setRequestMethod(method); c.setDoOutput(true);
                 c.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes("UTF-8"));}
             }
+            if(c.getResponseCode()==403)throw new SecurityException();
             if(c.getResponseCode()==409)throw new ConcurrentModificationException();
             if(c.getResponseCode()!=200)throw new IOException();
             try(InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buffer=new byte[16384]; int n;
-                while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+                while((n=in.read(buffer))!=-1){
+                    if("POST".equals(method)&&out.size()+n>1024)throw new IOException();
+                    out.write(buffer,0,n);
+                }
                 return out.toString("UTF-8");
             }
         }finally{c.disconnect();}
     }
     void library(){
+        if(nearby!=null)nearby.stop();
+        nearby=null; entering=false;
         home=stack(true); pad(home,tv?38:16,tv?22:8);
         LinearLayout top=stack(false);
         TextView brand=label("HAUS",24,MINT); brand.setLetterSpacing(.14f);
@@ -325,6 +413,9 @@ public class Main extends Activity {
                 });
             }catch(Exception e){
                 runOnUiThread(()->{
+                    if(attempt==generation&&e instanceof SecurityException){
+                        forget();toast("Device access ended. Select your server to reconnect.");return;
+                    }
                     if(attempt==generation)status.setText(tv?"Server unavailable. Select Refresh to retry.":"Server unavailable. Pull down to retry.");
                 });
             }finally{
@@ -464,10 +555,11 @@ public class Main extends Activity {
     @Override public void onBackPressed(){navigateBack();}
     private void navigateBack(){
         if(playback!=null)closePlayer();
+        else if(entering)setup();
         else if(home==null&&!base.isEmpty()){generation++;library();refresh(null);}
         else super.onBackPressed();
     }
-    protected void onResume(){super.onResume();active=true;if(home!=null&&playback==null)refresh(null);}
-    protected void onPause(){active=false;generation++;cast.dismiss();if(pull!=null)pull.setRefreshing(false);if(playback!=null&&!CastService.running(playback))closePlayer();super.onPause();}
-    protected void onDestroy(){if(removeBack!=null)removeBack.run();if(playback!=null)playback.close();metadata.close();cast.release();super.onDestroy();}
+    protected void onResume(){super.onResume();active=true;if(poll!=null)poll.run();if(nearby!=null&&!entering)nearby.start();if(home!=null&&playback==null)refresh(null);}
+    protected void onPause(){active=false;if(poll!=null)handler.removeCallbacks(poll);if(nearby!=null)nearby.stop();if(!entering)generation++;cast.dismiss();if(pull!=null)pull.setRefreshing(false);if(playback!=null&&!CastService.running(playback))closePlayer();super.onPause();}
+    protected void onDestroy(){generation++;cancelRequest();if(removeBack!=null)removeBack.run();if(playback!=null)playback.close();metadata.close();cast.release();super.onDestroy();}
 }

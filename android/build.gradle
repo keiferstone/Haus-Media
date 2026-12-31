@@ -9,8 +9,8 @@ android {
         applicationId 'com.keiferstone.hausmedia'
         minSdk 26
         targetSdk 36
-        versionCode providers.environmentVariable('PLAY_VERSION_CODE').orElse('7').get().toInteger()
-        versionName '1.0.0'
+        versionCode providers.environmentVariable('PLAY_VERSION_CODE').orElse('9').get().toInteger()
+        versionName '1.1.0'
     }
     signingConfigs {
         if (System.getenv('HAUS_UPLOAD_STORE')) {

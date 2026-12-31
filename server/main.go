@@ -1,13 +1,13 @@
 package main
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -201,14 +201,14 @@ func (l *Library) stream(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
-func (l *Library) routes(key string) http.Handler {
+func (l *Library) routes() http.Handler {
 	mux := http.NewServeMux()
-	prefix := "/" + key + "/"
+
 	if l.meta != nil {
-		l.meta.routes(mux, prefix)
+		l.meta.routes(mux)
 	}
-	mux.HandleFunc("GET "+prefix+"library", l.list)
-	mux.HandleFunc("GET "+prefix+"library/{id}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /library", l.list)
+	mux.HandleFunc("GET /library/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		l.RLock()
 		item, ok := l.items[id]
@@ -220,16 +220,13 @@ func (l *Library) routes(key string) http.Handler {
 		}
 		json.NewEncoder(w).Encode(item)
 	})
-	mux.HandleFunc("GET "+prefix+"media/{id}", l.stream)
-	mux.HandleFunc("PUT "+prefix+"progress/{id}", l.save)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Type", "application/json")
-		mux.ServeHTTP(w, r)
-	})
+	mux.HandleFunc("GET /media/{id}", l.stream)
+	mux.HandleFunc("PUT /progress/{id}", l.save)
+	return mux
 }
 
 func main() {
+	discovery := flag.Bool("discovery", true, "advertise on private IPv4 LANs")
 	addr := flag.String("listen", ":8098", "LAN address and port")
 	file := flag.String("state", "progress.json", "bookmark file")
 	flag.Parse()
@@ -257,24 +254,24 @@ func main() {
 	if err := l.scan(roots); err != nil {
 		log.Fatal(err)
 	}
-	keyPath := *file + ".key"
-	data, err := os.ReadFile(keyPath)
-	if os.IsNotExist(err) {
-		var raw [6]byte
-		if _, err = rand.Read(raw[:]); err != nil {
-			log.Fatal(err)
-		}
-		data = []byte(fmt.Sprintf("%x", raw))
-		err = os.WriteFile(keyPath, data, 0600)
-	}
+	access, err := loadAccess(*file)
 	if err != nil {
 		log.Fatal(err)
 	}
-	key := strings.TrimSpace(string(data))
-	if len(key) != 12 || strings.Trim(key, "0123456789abcdef") != "" {
-		log.Fatal("Invalid key file")
+	listener, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatal(err)
 	}
-	fmt.Printf("Haus Media listening on %s with %d titles. Pairing key %s\n", *addr, len(l.items), key)
+	tcp := listener.Addr().(*net.TCPAddr)
+	name := serverName(tcp.Port)
+	if *discovery {
+		if service, err := advertise(tcp, name); err != nil {
+			log.Print("Discovery unavailable: ", err)
+		} else {
+			defer service.Shutdown()
+		}
+	}
+	fmt.Printf("%s listening on %s with %d titles. Open the server address in a browser to manage devices.\n", name, tcp, len(l.items))
 	go func() {
 		for range time.Tick(2 * time.Minute) {
 			if err := l.scan(roots); err != nil {
@@ -282,6 +279,8 @@ func main() {
 			}
 		}
 	}()
-	server := http.Server{Addr: *addr, Handler: l.routes(key), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
-	log.Fatal(server.ListenAndServe())
+	server := http.Server{Addr: *addr, Handler: access.handler(l, name), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	if err := server.Serve(listener); err != nil {
+		log.Print(err)
+	}
 }

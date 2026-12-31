@@ -10,7 +10,7 @@ import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Self-contained first-run library. Never uses a paired server or real playback history. */
+/** Self-contained first-run library. Never uses a home server or real playback history. */
 final class Samples {
     static final String BASE="sample://local/";
     private static final String[] TITLES={"Tidal Light","Amber Valley","Night Passage","Still Waters","Ember Ridge","Violet Hour"};
