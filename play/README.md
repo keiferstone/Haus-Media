@@ -4,7 +4,7 @@ Version 1.1.0 (9) • com.keiferstone.hausmedia • Android 8+ • Target API 36
 
 ## Build and protect the signing key
 
-Use PowerShell 7, JDK 17 or 20, Android SDK 37 and Gradle 8.13. Set JAVA_HOME and ANDROID_HOME. Run `./play/build-release.ps1 -Bundletool path/to/bundletool.jar` from the project root. The signed output is dist/HausMedia-release.aab. Increment versionCode for every subsequent upload.
+Use PowerShell 7, JDK 17 or 20, Android SDK 37.0, Build Tools 36.0.0 and the included Gradle wrapper. Set JAVA_HOME and ANDROID_HOME. Run `./play/build-release.ps1 -Bundletool path/to/bundletool.jar` from the project root. The signed output is dist/HausMedia-release.aab. Increment versionCode for every subsequent upload.
 
 The Windows helper uses the current user's protected ~/.haus-media-signing/upload.dpapi and upload.p12 (alias upload, same key and store password). Back up the keystore encrypted and save its password separately in a password manager. The DPAPI file alone cannot restore access on a different Windows profile. Never publish either file. For another build host supply HAUS_UPLOAD_STORE and HAUS_UPLOAD_PASSWORD from its secret manager to Gradle. Use Play App Signing with a Google-generated distribution key. Before testing Play installs remove only the upload-signed com.keiferstone.hausmedia test app if the signing keys differ. Original haus.media stays separate.
 
@@ -22,7 +22,7 @@ Run `./play/build-website.ps1` in PowerShell 7 with Go installed to regenerate d
 
 ## Website and Ubuntu releases
 
-The public site is served from the root of the gh-pages branch. Use a separate checkout for site edits. Update privacy.html whenever android/src/main/assets/privacy.txt changes. Check the Pages deployment under Actions and verify both live URLs before submitting to Play.
+The public site is served from the root of the gh-pages branch. Use a separate checkout for site edits. Update privacy.html whenever android/app/src/main/assets/privacy.txt changes. Check the Pages deployment under Actions and verify both live URLs before submitting to Play.
 
 The installation buttons resolve to the [latest GitHub Release](https://github.com/keiferstone/Haus-Media/releases/latest). Attach both haus-ubuntu.zip and SHA256SUMS from the same build to every latest release. Keep future Android-only releases out of the latest slot unless you change both site links. Verify the downloaded ZIP against SHA256SUMS and the original build. Never attach the Play release packet, upload key, local configuration or private build directory.
 

@@ -67,16 +67,16 @@ The Play package is `com.keiferstone.hausmedia`. Local debug builds append `.deb
 | Device | Android 8.0 or later, API 26+ |
 | Android client | Kotlin 2.2.21 and Jetpack Compose. Gradle resolves the compiler and dependencies |
 | Java toolchain | JDK 17 recommended. Set `JAVA_HOME` to the JDK directory |
-| Build tools | Gradle 8.13, Android SDK Platform 37, Build Tools 35.0.0 |
+| Build tools | Gradle 9.6.0 (wrapper), AGP 9.4.1, Android SDK Platform 37.0, Build Tools 36.0.0 |
 | SDK location | Set `ANDROID_HOME` or configure the SDK in Android Studio |
-| First build | Access to Google Maven, Maven Central and the Gradle Plugin Portal |
+| First build | Access to Gradle distributions, Google Maven, Maven Central and the Gradle Plugin Portal |
 
-Open `android/` in Android Studio or install Gradle 8.13 and run the following from the repository root. This repository does not include a Gradle wrapper.
+Open `android/` in Android Studio, select the Gradle wrapper and a Gradle JDK of 17 or newer, then sync the `:app` module. Plugin and library versions live in `android/gradle/libs.versions.toml`. From the repository root, use the commands below. In PowerShell use `.\android\gradlew.bat` in place of `./android/gradlew`.
 
 ```sh
-gradle -p android assembleDebug
+./android/gradlew -p android assembleDebug
 adb devices -l
-adb -s DEVICE_SERIAL install -r android/build/outputs/apk/debug/HausMedia-debug.apk
+adb -s DEVICE_SERIAL install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Replace `DEVICE_SERIAL` with the authorized device ID. Repeat for the TV. ADB comes with Android SDK Platform Tools. You can also transfer and open the APK manually. Disable debugging when finished.
@@ -92,7 +92,7 @@ Fresh builds use Android's debug signing key. To reuse the custom debug key, res
 
 ### Android build size
 
-Release builds use R8 optimization, code shrinking and resource shrinking with obfuscation disabled. Keep the LibVLC JNI rules in `android/proguard-rules.pro` when updating the player. Debug builds skip shrinking. The universal debug APK contains native libraries for all supported CPU architectures. Google Play delivers the matching native libraries from the release bundle. Sample media stays available offline.
+Release builds use R8 optimization, code shrinking and resource shrinking with obfuscation disabled. Keep the LibVLC JNI rules in `android/app/proguard-rules.pro` when updating the player. Debug builds skip shrinking. The universal debug APK contains native libraries for all supported CPU architectures. Google Play delivers the matching native libraries from the release bundle. Sample media stays available offline.
 
 ### Android client and tests
 
@@ -101,14 +101,14 @@ The phone and TV share the same activity, navigation graph, Kotlin view model an
 Run the unit tests, build both debug APKs and check the release locally.
 
 ```sh
-gradle -p android testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease lintRelease
+./android/gradlew -p android testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease lintRelease
 ```
 
 Use a disposable emulator with a clean debug app for the Compose tests. They use sample bookmarks and exercise the Cast picker. Replace DEVICE_SERIAL with that emulator’s serial. Use a landscape display at least 460 dp wide for the TV focus check.
 
 ```sh
-adb -s DEVICE_SERIAL install -r android/build/outputs/apk/debug/HausMedia-debug.apk
-adb -s DEVICE_SERIAL install -r android/build/outputs/apk/androidTest/debug/HausMedia-debug-androidTest.apk
+adb -s DEVICE_SERIAL install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb -s DEVICE_SERIAL install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb -s DEVICE_SERIAL shell am instrument -w com.keiferstone.hausmedia.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
@@ -205,9 +205,9 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 | `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
 | `server/metadata.go`, `server/providers.go` | Local extraction, cache, settings and opt-in providers |
 | `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
-| `android/src/main/kotlin/haus/media/` | Shared data and playback, Compose screens, phone and TV themes, Cast service and discovery |
-| `android/src/test/`, `android/src/androidTest/` | JVM tests and emulator UI tests |
-| `android/src/main/res/` | Launcher artwork and Material icon vectors |
+| `android/app/src/main/kotlin/haus/media/` | Shared data and playback, Compose screens, phone and TV themes, Cast service and discovery |
+| `android/app/src/test/`, `android/app/src/androidTest/` | JVM tests and emulator UI tests |
+| `android/app/src/main/res/` | Launcher artwork and Material icon vectors |
 | `deploy/` | Example service and Android installation helper |
 
 Run `go test -count=1 ./server` and `go vet ./server` before committing server changes. For Android changes, build the APK and repeat the phone-to-TV test above. Check touch targets, remote focus, the search field and Cast discovery.
@@ -237,4 +237,4 @@ Builds, signing files, local deployment notes, environment files and playback hi
 
 ## Third-party software
 
-The app embeds LibVLC 3.7.8 and uses Google Material Design Icons. See the [bundled notices and licenses](android/src/main/assets/licenses/).
+The app embeds LibVLC 3.7.8 and uses Google Material Design Icons. See the [bundled notices and licenses](android/app/src/main/assets/licenses/).

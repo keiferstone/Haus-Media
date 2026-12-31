@@ -56,21 +56,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Build unsigned bundle and run release lint
+      - name: Test and assemble debug APKs, build unsigned bundle and run release lint
         if: inputs.track != 'production'
         run: |
-          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;35.0.0'
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
           fi
-          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
-          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/gradle-8.13/bin/gradle" -p android --no-daemon bundleRelease lintRelease
+          ./android/gradlew -p android --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease lintRelease
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: inputs.track == 'internal'
         with:
           name: unsigned-${{ github.run_id }}
-          path: android/build/outputs/bundle/release/HausMedia-release.aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 1
           if-no-files-found: error
           overwrite: true
@@ -129,7 +126,7 @@ jobs:
           key="$RUNNER_TEMP/upload.p12"
           trap 'rm -f "$key"' EXIT
           printf '%s' "$STORE_BASE64" | base64 --decode > "$key"
-          aab="$RUNNER_TEMP/bundle/HausMedia-release.aab"
+          aab="$RUNNER_TEMP/bundle/app-release.aab"
           jarsigner -keystore "$key" -storetype PKCS12 -storepass:env HAUS_UPLOAD_PASSWORD "$aab" upload
           jarsigner -verify "$aab"
           keytool -printcert -jarfile "$aab" | tr -d ':' | grep -iF '877c75c4fa0abe33ef3b737ee609d126c629d3e7cdbc5f3387f3b04b0cc46338'

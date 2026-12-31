@@ -4,7 +4,7 @@ using namespace System.Windows.Media
 using namespace System.Windows.Media.Imaging
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
-$vector = [xml](Get-Content android/src/main/res/drawable/haus_fold.xml -Raw)
+$vector = [xml](Get-Content android/app/src/main/res/drawable/haus_fold.xml -Raw)
 $navy = '#0B1320'
 $cloud = '#E8EFF7'
 $ice = '#A9CDEE'
@@ -68,4 +68,4 @@ Export-Artwork 512 512
 Export-Artwork 1024 500
 Export-Artwork 1280 720
 Export-Artwork 320 180
-Copy-Item play/artwork/320.png android/src/main/res/drawable-xhdpi/play_banner.png
+Copy-Item play/artwork/320.png android/app/src/main/res/drawable-xhdpi/play_banner.png
