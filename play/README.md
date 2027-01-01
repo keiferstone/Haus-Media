@@ -42,4 +42,4 @@ If main moves, run the workflow again from the new tip. If publication or the pu
 
 Website deployment and release recording are separate jobs. If recording fails, the website may already be live; inspect the deployment, tag and release before rerunning the failed job. A rerun for the same deployment accepts its existing published release only when the tag points to the deployed commit.
 
-See [Fastlane deployment setup](FASTLANE.md) for GitHub Actions, Google Cloud federation and manual production approval.
+See [Fastlane deployment setup](FASTLANE.md) for internal testing and Google Cloud federation.
