@@ -1,5 +1,5 @@
 name: Android
-run-name: Android ${{ inputs.track || 'verify' }} · @${{ github.actor }}
+run-name: Android ${{ inputs.action || 'verify' }} · @${{ github.actor }}
 
 on:
   push:
@@ -15,10 +15,10 @@ on:
     paths: *android_paths
   workflow_dispatch:
     inputs:
-      track:
-        description: Verify only or upload to internal testing
+      action:
+        description: Verify build only, or upload to internal testing
         type: choice
-        options: [verify, internal]
+        options: [verify, upload]
         default: verify
         required: true
 
@@ -30,8 +30,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  ACTION: ${{ inputs.action || 'verify' }}
   PLAY_VERSION_CODE: '1'
-  PLAY_TRACK: ${{ inputs.track || 'verify' }}
   FASTLANE_OPT_OUT: '1'
   FASTLANE_SKIP_UPDATE_CHECK: '1'
   BUNDLE_FROZEN: 'true'
@@ -52,7 +52,7 @@ jobs:
           bundle install
           bundle exec ruby fastlane/test_release.rb
           bundle exec fastlane lanes
-          echo "Requested **$PLAY_TRACK** for **com.keiferstone.hausmedia**" >> "$GITHUB_STEP_SUMMARY"
+          echo "Requested **$ACTION** for **com.keiferstone.hausmedia**" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -65,10 +65,12 @@ jobs:
           ./android/gradlew -p android --no-daemon ktlintCheck testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease lintRelease
   publish:
     needs: check
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_id == '1518496280' && inputs.track == 'internal'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_id == '1518496280' && inputs.action == 'upload'
     environment: play-internal
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      PLAY_TRACK: internal
     permissions:
       contents: read
       id-token: write
@@ -160,7 +162,7 @@ jobs:
 
   record-internal-release:
     needs: publish
-    if: github.event_name == 'workflow_dispatch' && inputs.track == 'internal'
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'upload'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

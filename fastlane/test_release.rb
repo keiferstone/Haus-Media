@@ -1,4 +1,5 @@
 require "fastlane"
+require "yaml"
 require_relative "play_release"
 
 # Offline contract tests against the pinned Supply API. No network or signing key.
@@ -91,11 +92,22 @@ ENV["PLAY_TRACK"] = "internal"
 ENV["GITHUB_EVENT_NAME"] = "workflow_dispatch"
 ENV["GITHUB_REF"] = "refs/heads/main"
 ENV["GITHUB_REPOSITORY_ID"] = "1518496280"
+PlayRelease.authorize!
 begin
   PlayRelease.run("production")
   raise "Production lane accepted"
 rescue RuntimeError => e
   raise unless e.message == "Unexpected Play track"
+end
+workflow = YAML.safe_load_file(File.join(__dir__, "..", ".github", "workflows", "android.yml"), aliases: true)
+inputs = workflow.fetch(true).fetch("workflow_dispatch").fetch("inputs")
+raise "Unexpected workflow actions" unless inputs.fetch("action").fetch("options") == %w[verify upload]
+raise "Play track must only be set for publishing" if workflow.fetch("env").key?("PLAY_TRACK")
+publish = workflow.fetch("jobs").fetch("publish")
+record = workflow.fetch("jobs").fetch("record-internal-release")
+raise "Upload must use the internal track" unless publish.fetch("env").fetch("PLAY_TRACK") == "internal"
+unless [publish, record].all? { |job| job.fetch("if").include?("inputs.action == 'upload'") }
+  raise "Upload and release recording conditions differ"
 end
 raise unless PlayRelease.code!("8") == 8
 ["0", "-1", "08", "2100000001", "8\n", "8;exit"].each do |v|
