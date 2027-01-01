@@ -7,12 +7,12 @@ a:hover{color:#a9cdee}.download:hover{background:#a9cdee;color:#0b1320}:focus-vi
 <header><a class="brand" href="./"><img src="icon.png" alt="" width="40" height="40">Haus Media</a><a href="privacy.html">Privacy policy</a></header><main><p class="eyebrow">UBUNTU SERVER</p>
 <h1>Your library at home</h1>
 <p>Play your own movies, music and audiobooks on Android and Android TV. Run Haus Media on a computer on your home network to share your library and resume playback across devices.</p>
-<p><strong>Server v1.1.0 requires Haus Media v1.1.0 on every phone and TV.</strong> If your devices still use the v1.0 app, wait to upgrade the server until you can update them. Older apps cannot connect to this release.</p>
+<p><strong>Server v1.1.1 works with Haus Media v1.1.0 on every phone and TV.</strong> If your devices still use the v1.0 app, wait to upgrade the server until you can update them. Older apps cannot connect to this release.</p>
 <nav><a class="download" href="https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip">Download for Ubuntu ↓</a><a href="https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS">SHA-256 checksums</a></nav>
 <small>Includes x86-64 and ARM64 binaries · <a href="https://github.com/keiferstone/Haus-Media/releases/latest">Release notes</a></small>
 <h2>Upgrading an existing server</h2>
-<p>Update the Android apps first. Stop the server and back up its installation directory, including progress, metadata and access files. With a systemd user service, run <code>systemctl --user stop haus-media</code>. Verify both checksums as described below, then replace only the executable for your architecture. Keep your existing service configuration and media paths.</p>
-<p>Restart with <code>systemctl --user start haus-media</code> or your usual launch command. If you are upgrading from v0.5.1, the shared pairing key stops working. Set up the dashboard immediately and approve each device. Your library and progress stay on the server.</p>
+<p>If you already use server v1.1.0, keep your current apps and device approvals. If you use v0.5.1, update the Android apps first. Stop the server and back up its installation directory, including progress, metadata and access files. With a systemd user service, run <code>systemctl --user stop haus-media</code>. Verify both checksums as described below, then replace only the executable for your architecture. Keep your existing service configuration and media paths.</p>
+<p>Restart with <code>systemctl --user start haus-media</code> or your usual launch command. Reload any open dashboard tabs and sign in again. If you are upgrading from v0.5.1, the shared pairing key stops working. Set up the dashboard immediately and approve each device. Your library and progress stay on the server.</p>
 <h2>Install the server</h2><p>Save both files in a new, empty directory. Open a terminal there. These commands install support tools and prepare a private state directory.</p>
 <pre>sha256sum -c SHA256SUMS &amp;&amp;
 sudo apt install unzip ffmpeg &amp;&amp;
@@ -29,7 +29,7 @@ hostname -I</pre>
 <p>Leave the server running and open <a href="http://haus.local:8098">haus.local:8098</a> on the same trusted home network. If the name does not resolve, use the server’s LAN IP with port 8098. Create a unique administrator password of at least 12 characters right away. The first person to complete setup controls the server.</p>
 <h2>Connect your devices</h2>
 <p>Choose the server in Haus Media on your phone or TV. In the dashboard check the device name and address, then select <strong>Approve</strong> within five minutes. You can revoke access later. Allow local multicast on UDP 5353 for discovery.</p>
-<p><strong>Approve device</strong> is the default. Choose <strong>Open on LAN</strong> only if everyone on your local network should have access to your media, progress and library settings. The dashboard still requires a password. Switch back to block new guest requests.</p>
+<p><strong>Approve device</strong> is the default. Choose <strong>Allow all LAN devices</strong> only if everyone on your local network should have access to your media, progress and library settings. The dashboard still requires a password. Switch back to block new guest requests.</p>
 <p>HTTP sends passwords, credentials and media unencrypted. Restrict the firewall to a trusted home network and never forward the port.</p>
 
 <h2>Keep it running</h2>
