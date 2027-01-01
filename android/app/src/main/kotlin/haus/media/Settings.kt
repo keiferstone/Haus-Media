@@ -183,40 +183,94 @@ internal fun MetadataSettings(
 }
 
 @Composable
-internal fun Details(
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun DetailsSheet(
     model: HausModel,
     title: Title,
+    playback: Playback? = null,
     back: () -> Unit,
 ) {
+    val tv = IsTV.current
+    val playFocus = remember { FocusRequester() }
     var matching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    Page(title.name, back) {
-        if (title.artwork.isNotEmpty() || model.sample) Cover(model, title, Modifier.fillMaxWidth().height(172.dp))
-        Note(describe(title.artist, title.album, title.year, title.genre))
-        if (title.track.isNotEmpty()) Note("Track " + title.track)
-        if (title.overview.isNotEmpty()) {
-            Label(title.overview, Modifier.then(if (IsTV.current) Modifier.focusable() else Modifier))
-        }
-        Note(describe(title.folder, title.fileTitle, title.format))
-        if (title.source.isNotEmpty()) Note("Matched by " + title.source)
-        if (!model.sample && !matching) Action("Match metadata") { matching = true }
-        if (matching) {
-            Section("Match metadata")
-            Note("Enable online lookups under Settings → Library metadata first. Leave blank to use tags and filename.")
-            Input(query, if (title.music) "Artist | Album" else "Movie, series or book title") { query = it }
-            Action("Look up", Modifier.fillMaxWidth(), primary = true) {
-                model.update("lookup/" + title.id, JSONObject().put("Query", query.trim()), "Lookup queued. Refresh in a moment.", back)
+    ModalBottomSheet(
+        onDismissRequest = back,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = tv),
+        containerColor = Panel,
+        properties = SheetProperties,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (tv) 36.dp else 24.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Label(title.name, size = 22, bold = true)
+            Action(
+                if (playback != null && !playback.paused) {
+                    "Continue"
+                } else if (playback != null || title.position > 0) {
+                    "Resume"
+                } else {
+                    "Play"
+                },
+                Modifier.fillMaxWidth().focusRequester(playFocus),
+                primary = true,
+                enabled = playback == null || playback.ready,
+            ) {
+                back()
+                if (playback == null) {
+                    model.refresh(title.id)
+                } else if (playback.paused) {
+                    playback.toggle()
+                }
             }
-            Note("Local only removes the online match and skips automatic matching for this file.")
-            Action("Local only", Modifier.fillMaxWidth()) {
-                model.update(
-                    "lookup/" + title.id,
-                    JSONObject().put("LocalOnly", true),
-                    "Restoring local details. Refresh in a moment.",
-                    back,
-                )
+            if ((playback?.position ?: title.position) > 0) {
+                Action(
+                    "Start from beginning",
+                    Modifier.fillMaxWidth(),
+                    enabled = playback == null || playback.seekable,
+                    secondaryColor = Slate,
+                ) {
+                    back()
+                    if (playback == null) {
+                        model.refresh(title.id, restart = true)
+                    } else {
+                        playback.jump(0)
+                        if (playback.paused) playback.toggle()
+                    }
+                }
+            }
+            Note(describe(title.artist, title.album, title.year, title.genre))
+            if (title.track.isNotEmpty()) Note("Track " + title.track)
+            if (title.overview.isNotEmpty()) {
+                Label(title.overview, Modifier.then(if (IsTV.current) Modifier.focusable() else Modifier))
+            }
+            if (title.source.isNotEmpty()) Note("Matched by " + title.source)
+            if (!model.sample && !matching) {
+                Action("Match metadata", Modifier.fillMaxWidth(), secondaryColor = Slate) { matching = true }
+            }
+            if (matching) {
+                Section("Match metadata")
+                Note("Enable online lookups under Settings → Library metadata first. Leave blank to use tags and filename.")
+                Input(query, if (title.music) "Artist | Album" else "Movie, series or book title") { query = it }
+                Action("Look up", Modifier.fillMaxWidth(), primary = true) {
+                    model.update("lookup/" + title.id, JSONObject().put("Query", query.trim()), "Lookup queued. Refresh in a moment.", back)
+                }
+                Note("Local only removes the online match and skips automatic matching for this file.")
+                Action("Local only", Modifier.fillMaxWidth(), secondaryColor = Slate) {
+                    model.update(
+                        "lookup/" + title.id,
+                        JSONObject().put("LocalOnly", true),
+                        "Restoring local details. Refresh in a moment.",
+                        back,
+                    )
+                }
             }
         }
-        Action("Close", onClick = back)
+        if (tv && (playback == null || playback.ready)) LaunchedEffect(title.id, playback?.ready) { playFocus.requestFocus() }
     }
 }

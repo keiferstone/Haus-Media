@@ -32,6 +32,11 @@ internal val MobileMargin = 16.dp
 internal val MobileGap = 12.dp
 internal val IsTV = staticCompositionLocalOf { false }
 
+// Sheets open in their own window, which otherwise picks system bar icon colors from the device theme.
+@OptIn(ExperimentalMaterial3Api::class)
+internal val SheetProperties =
+    ModalBottomSheetProperties(isAppearanceLightStatusBars = false, isAppearanceLightNavigationBars = false)
+
 private val mobile =
     darkColorScheme(
         primary = Steel,
@@ -142,6 +147,7 @@ internal fun Action(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     enabled: Boolean = true,
+    secondaryColor: Color = Panel,
     onClick: () -> Unit,
 ) {
     if (IsTV.current) {
@@ -151,7 +157,7 @@ internal fun Action(
             enabled = enabled,
             colors =
                 androidx.tv.material3.ButtonDefaults.colors(
-                    containerColor = if (primary) Slate else Panel,
+                    containerColor = if (primary) Slate else secondaryColor,
                     contentColor = if (primary) Steel else Cloud,
                     focusedContainerColor = Ice,
                     focusedContentColor = Navy,
@@ -164,7 +170,7 @@ internal fun Action(
             onClick,
             modifier.heightIn(min = 48.dp),
             enabled = enabled,
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Panel, contentColor = Cloud),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = secondaryColor, contentColor = Cloud),
         ) { Text(label) }
     }
 }

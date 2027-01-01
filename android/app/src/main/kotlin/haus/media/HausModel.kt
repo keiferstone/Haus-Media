@@ -142,7 +142,10 @@ internal class HausModel(
         }
     }
 
-    fun refresh(id: String? = null) {
+    fun refresh(
+        id: String? = null,
+        restart: Boolean = false,
+    ) {
         if (!active || base.isBlank() || player != null) return
         loading?.cancel()
         val endpoint = base
@@ -160,7 +163,7 @@ internal class HausModel(
                         val (title, uri) = library.open(endpoint, id)
                         catalog.update { it.copy(loading = false) }
                         resumeId = id
-                        player = Playback(this@HausModel, title, uri, endpoint)
+                        player = Playback(this@HausModel, if (restart) title.copy(position = 0) else title, uri, endpoint)
                     }
                 } catch (e: CancellationException) {
                     throw e

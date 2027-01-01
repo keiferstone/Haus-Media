@@ -100,6 +100,8 @@ Release builds use R8 optimization, code shrinking and resource shrinking with o
 
 The phone and TV share the same activity, navigation graph, Kotlin view model and library client. Compose Material 3 provides touch controls. TV Material uses D-pad focus, larger screen margins and a separate theme with the same palette. The only embedded Android View is LibVLC’s video surface. Playback progress writes and title reads share an ordered coroutine dispatcher.
 
+Playback resumes by default. Long-press a title (or hold the TV remote's select button) to open its options and choose **Start from beginning**. The player also has a **Title options** menu.
+
 Run the unit tests, build both debug APKs and check the release locally.
 
 ```sh

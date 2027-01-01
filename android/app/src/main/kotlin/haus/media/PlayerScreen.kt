@@ -58,7 +58,7 @@ internal fun CastSheet(model: HausModel) {
         delay(10000)
         timeout = true
     }
-    ModalBottomSheet(onDismissRequest = { model.picker = false }, containerColor = Panel) {
+    ModalBottomSheet(onDismissRequest = { model.picker = false }, containerColor = Panel, properties = SheetProperties) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -92,6 +92,7 @@ internal fun CastSheet(model: HausModel) {
 internal fun PlayerScreen(p: Playback) {
     val model = p.model
     val tv = IsTV.current
+    var details by remember(p) { mutableStateOf(false) }
     val view = LocalView.current
     val playFocus = remember { FocusRequester() }
     DisposableEffect(p, p.paused, p.ready) {
@@ -106,7 +107,7 @@ internal fun PlayerScreen(p: Playback) {
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .onPreviewKeyEvent { !model.picker && p.key(it.nativeKeyEvent) }
+            .onPreviewKeyEvent { !model.picker && !details && p.key(it.nativeKeyEvent) }
             .focusRequester(playerFocus)
             .focusable(),
     ) {
@@ -140,6 +141,10 @@ internal fun PlayerScreen(p: Playback) {
                 GlyphButton(R.drawable.ic_arrow_back, "Back to library") { model.closePlayer() }
                 Label(p.title.name, Modifier.weight(1f).padding(horizontal = 12.dp), size = 19, bold = true, lines = 2)
                 if (!tv) CastButton(model)
+                GlyphButton(R.drawable.ic_more, "Title options") {
+                    p.reveal()
+                    details = true
+                }
             }
             Column(
                 Modifier
@@ -195,6 +200,12 @@ internal fun PlayerScreen(p: Playback) {
                 }
             }
             if (tv) LaunchedEffect(p) { playFocus.requestFocus() }
+        }
+        if (details) {
+            DetailsSheet(model, p.title, p) {
+                details = false
+                p.reveal()
+            }
         }
     }
 }

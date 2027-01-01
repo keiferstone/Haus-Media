@@ -3,10 +3,12 @@ package haus.media
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 
@@ -78,7 +80,10 @@ class HausUiTest {
         ui.onNodeWithText("1 title").assertExists()
         ui.onNodeWithText("Amber Valley").performTouchInput { longClick() }
         ui.onNodeWithText("A 40-second", substring = true).assertExists()
-        ui.onNodeWithText("Close").performScrollTo().performClick()
+        ui.onNode(hasText("Play") and hasAnyAncestor(isDialog())).assertExists()
+        ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        ui.waitUntil(5000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithText("1 title").assertExists()
         ui.onNodeWithContentDescription("Clear").performClick()
         ui.onNodeWithText("6 titles").assertExists()
         ui.onNodeWithContentDescription("Settings").performClick()
@@ -111,6 +116,14 @@ class HausUiTest {
         open()
         ui.runOnIdle {
             check(model.player!!.title.position == 20000L)
+            model.closePlayer()
+        }
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Tidal Light").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Tidal Light").performTouchInput { longClick() }
+        ui.onNodeWithText("Start from beginning").performScrollTo().performClick()
+        ui.waitUntil(20000) { model.player?.seekable == true }
+        ui.runOnIdle {
+            check(model.player!!.title.position == 0L)
             model.player!!.jump(0)
             model.closePlayer()
         }
@@ -122,6 +135,33 @@ class HausUiTest {
         ui.onNodeWithText("Cast to").assertExists()
         ui.onNodeWithText("Cancel").performClick()
         ui.onNodeWithText("6 titles").assertExists()
+    }
+
+    @Test fun playerOptionsSheet() {
+        val model = library(false)
+        ui.onNodeWithText("Tidal Light").performClick()
+        ui.waitUntil(20000) { model.player?.seekable == true }
+        ui.onNodeWithContentDescription("Pause").performClick()
+        ui.waitUntil(5000) { model.player?.paused == true }
+        ui.runOnIdle { model.player!!.jump(20000) }
+        ui.onNodeWithContentDescription("Title options").performClick()
+        ui.onNodeWithText("Start from beginning").performClick()
+        ui.runOnIdle {
+            check(model.player!!.position == 0L)
+            check(!model.player!!.paused)
+            model.closePlayer()
+        }
+    }
+
+    @Test fun televisionDetailsSheet() {
+        val model = library(true)
+        val title = model.state.value.titles[0]
+        val action = if (title.position > 0) "Resume" else "Play"
+        ui.onNodeWithText("Tidal Light").performSemanticsAction(SemanticsActions.OnLongClick)
+        ui.onNode(hasText(action) and hasAnyAncestor(isDialog())).assertIsFocused()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        ui.waitUntil(5000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithText("Tidal Light").assertIsFocused()
     }
 
     @Test fun televisionFocusAndRemote() {

@@ -86,8 +86,12 @@ internal fun HausApp(model: HausModel) {
                 ) {
                     composable("connect") { Connect(model, { nav.navigate("privacy") }, back) }
                     composable("library") {
+                        var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
                         LibraryScreen(model, catalog, grid, { nav.navigate("settings") }) {
-                            nav.navigate("details/" + it.id)
+                            detailsId = it.id
+                        }
+                        catalog.titles.firstOrNull { it.id == detailsId }?.let { title ->
+                            DetailsSheet(model, title) { detailsId = null }
                         }
                     }
                     composable("settings") {
@@ -101,14 +105,6 @@ internal fun HausApp(model: HausModel) {
                         }
                     }
                     composable("metadata") { MetadataSettings(model, back) }
-                    composable("details/{id}") { entry ->
-                        val item = catalog.titles.firstOrNull { it.id == entry.arguments?.getString("id") }
-                        if (item != null) {
-                            Details(model, item, back)
-                        } else {
-                            Page("Details", back) { Label("Title unavailable") }
-                        }
-                    }
                 }
             }
             if (model.picker && !tv) CastSheet(model)
