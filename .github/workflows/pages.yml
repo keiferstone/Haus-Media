@@ -1,0 +1,64 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: &site_paths
+      - play/index.html
+      - play/layout.html
+      - play/artwork/512.png
+      - play/build-website.ps1
+      - android/app/src/main/assets/privacy.txt
+      - .github/workflows/pages.yml
+  pull_request:
+    branches: [main]
+    paths: *site_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build support site and shared privacy policy
+        shell: pwsh
+        run: ./play/build-website.ps1
+      - name: Check public file list and page links
+        working-directory: dist/pages
+        run: |
+          diff -u <(printf '%s\n' icon.png index.html privacy.html) <(find . -mindepth 1 -printf '%P\n' | sort)
+          for page in index.html privacy.html; do
+            grep -Fq 'href="privacy.html"' "$page"
+            grep -Fq 'href="./"' "$page"
+            grep -Fq 'src="icon.png"' "$page"
+            grep -Fq '<h1>' "$page"
+          done
+          grep -Fq 'Effective ' privacy.html
+          grep -Fq 'appsbykeif@gmail.com' privacy.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: dist/pages
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository_id == '1518496280'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

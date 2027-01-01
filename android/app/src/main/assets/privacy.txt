@@ -7,9 +7,11 @@ Your device
 The app stores your server address and device credential in private app storage. Search and filtering run on the device. The sample library uses bundled silent clips and stores sample progress locally. Playback notifications may show the current title on the lock screen.
 
 Your server
-The welcome screen searches for nearby servers over the local network. Servers announce their name, address, port and protocol version. When you choose one, the app sends the device model, device type and a random credential to request access. The server receives your local address, media requests, playback positions, durations and settings changes. Connected devices share progress and cached metadata. HTTP sends credentials and media without encryption. Use only on a trusted home network.
+App v1.0 stores the shared pairing key on your device and sends it to the server address you enter. Anyone with the key and network access can browse media and change shared settings. Rotate the key on the server to revoke shared access.
 
-Server dashboard
+Starting in v1.1.0, the welcome screen searches for nearby servers over the local network. Servers announce their name, address, port and protocol version. When you choose one, the app sends the device model, device type and a random credential to request access. The server receives your local address, media requests, playback positions, durations and settings changes. Connected devices share progress and cached metadata. HTTP sends credentials and media without encryption. Use only on a trusted home network.
+
+Server dashboard in v1.1.0
 The first administrator creates a local password. The server stores a salted password hash and device approvals, including names, local addresses, last activity and credential hashes. Pending requests expire after five minutes. A browser session cookie lasts up to 30 days or until sign-out or a server restart. Approval is required by default. If the administrator selects “Allow all LAN devices”, any device on the local network can access media and change shared settings without approval. Guest entries expire after a day of inactivity, a restart or switching back to “Require approval”.
 
 Optional services
@@ -18,7 +20,7 @@ Online metadata, artwork downloads and automatic matching start off on a new ser
 Opening Cast searches the local network for receiver names and addresses. When you choose a device and play a title, your phone relays the stream to that receiver. Playback can continue in the background. The receiver and its services may process media and usage information under their own policies.
 
 Retention and control
-Settings → Forget server removes saved connection details from this device. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and match settings, or revoke individual devices in the dashboard. Forgetting a server locally leaves its approval on the server until revoked. Turning off online lookups in Library metadata cancels requests and rebuilds results locally. Local corrections remain. Clearing local caches does not delete records held by external providers.
+Settings → Forget server removes saved connection details from this device. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and match settings, or revoke individual devices in the v1.1.0 dashboard. Forgetting a server locally leaves its approval on the server until revoked. Turning off online lookups in Library metadata cancels requests and rebuilds results locally. Local corrections remain. Clearing local caches does not delete records held by external providers.
 
 Contact
 For privacy questions, contact Haus Media at appsbykeif@gmail.com. Do not send credentials or private media. Support messages are used to respond to your request. Ask us to delete your correspondence when support is complete.

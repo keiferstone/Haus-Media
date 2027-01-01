@@ -9,7 +9,7 @@ on:
       - go.mod
       - go.sum
       - deploy/haus-media.service.example
-      - play/build-website.ps1
+      - deploy/build-server.ps1
       - .github/workflows/server-release.yml
   pull_request:
     branches: [main]
@@ -63,10 +63,10 @@ jobs:
           govulncheck ./server
       - name: Package both Linux architectures
         shell: pwsh
-        run: ./play/build-website.ps1
+        run: ./deploy/build-server.ps1
       - name: Check archive contents, checksums and both compiled binaries
         id: bundle
-        working-directory: dist/website
+        working-directory: dist/server
         run: |
           sha256sum --strict -c SHA256SUMS
           diff -u <(printf '%s\n' SHA256SUMS THIRD-PARTY.txt haus-amd64 haus-arm64 haus-media.service.example | sort) \
@@ -84,8 +84,8 @@ jobs:
         with:
           name: ubuntu-${{ github.run_id }}
           path: |
-            dist/website/haus-ubuntu.zip
-            dist/website/SHA256SUMS
+            dist/server/haus-ubuntu.zip
+            dist/server/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
           overwrite: true

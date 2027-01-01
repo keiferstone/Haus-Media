@@ -18,15 +18,18 @@ The Windows helper uses the current user's protected ~/.haus-media-signing/uploa
 6. Check third-party notices, corresponding source and redistribution obligations for LibVLC and dependencies. Review provider terms before enabling any optional service. Verify the site, policy and support mailbox. Exercise LAN approval and guest access, seeking, background Cast, shared resume and remote navigation on the Play-delivered build.
 7. Run [closed testing if required](https://support.google.com/googleplay/android-developer/answer/14151465) and obtain production access before rollout. Check the current Play Console requirements and resolve review findings before release.
 
-Run `./play/build-website.ps1` in PowerShell 7 with Go installed to regenerate dist/website. Use this output for local testing and packaging. The live site is maintained on the separate gh-pages branch.
-
 ## Website and Ubuntu releases
 
-The public site is served from the root of the gh-pages branch. Use a separate checkout for site edits. Update privacy.html whenever android/app/src/main/assets/privacy.txt changes. Check the Pages deployment under Actions and verify both live URLs before submitting to Play.
+Edit the site in `main`. The [Website workflow](https://github.com/keiferstone/Haus-Media/actions/workflows/pages.yml) checks pull requests and deploys site changes automatically after they reach `main`. To redeploy, run **Website → Run workflow** on **main**. In repository settings, keep Pages set to **GitHub Actions** and the **github-pages** environment restricted to the **main** branch.
+
+- Edit the Ubuntu setup guide in `play/index.html` and the shared header, footer and styles in `play/layout.html`. The icon comes from `play/artwork/512.png`.
+- Edit `android/app/src/main/assets/privacy.txt` for both Android and the public policy. Keep the title and effective date together. Separate paragraphs with blank lines and put each section heading immediately above its first paragraph. Website changes go live on deployment. Installed apps receive text changes with their next app update.
+- Preview with `./play/build-website.ps1` in PowerShell 7. Open `dist/pages/index.html` and `dist/pages/privacy.html`. Only those pages and `icon.png` are deployed. Check the live URLs before submitting to Play.
+- The download links follow the latest GitHub Release. To build the server package locally, run `./deploy/build-server.ps1` in PowerShell 7 with Go installed. The ZIP and checksum go to `dist/server`.
 
 ### Release the Ubuntu server
 
-1. Merge the intended server changes into main. Update the compatibility notes in README.md, play/index.html and the live gh-pages index when needed. Check the public setup guide and privacy policy for outdated dashboard labels.
+1. Merge the intended server changes into main. Update the compatibility notes in README.md and play/index.html when needed. Check the public setup guide and privacy policy for outdated dashboard labels.
 2. Open [Actions → Ubuntu server](https://github.com/keiferstone/Haus-Media/actions/workflows/server-release.yml) and choose **Run workflow** on **main**. Leave **verify** selected for a dry run. Server changes in pull requests and pushes to main also trigger verification.
 3. To publish, select **publish**, enter a new server version such as `1.1.2` without a prefix, and supply a release summary with upgrade instructions. The version must be higher than the latest release. Let the workflow create the tag.
 4. Check the run summary and [latest release](https://github.com/keiferstone/Haus-Media/releases/latest). Confirm the public setup guide still matches the release. Android and server versions can differ.

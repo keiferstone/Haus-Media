@@ -1,29 +1,37 @@
-# Build the public website separately from private release files. Run under pwsh.
-$ErrorActionPreference='Stop'
-Set-Location (Split-Path $PSScriptRoot)
-$web='dist/website'
-$srv=Join-Path '.build' ([guid]::NewGuid().ToString())
-New-Item -ItemType Directory -Force $web,$srv | Out-Null
-Copy-Item play/index.html $web
-Copy-Item play/artwork/512.png "$web/icon.png"
-$policy=[Net.WebUtility]::HtmlEncode((Get-Content android/app/src/main/assets/privacy.txt -Raw))
-$head=(Get-Content play/index.html -Raw).Split('<h1>')[0].Replace('Server setup','Privacy policy')
-"$head<main style='white-space:pre-wrap'>$policy</main></html>" | Set-Content "$web/privacy.html"
-$old=@($env:GOOS,$env:GOARCH,$env:CGO_ENABLED)
-try {
-$env:CGO_ENABLED='0'; $env:GOOS='linux'
-foreach($arch in 'amd64','arm64'){$env:GOARCH=$arch; go build -trimpath -buildvcs=false -o "$srv/haus-$arch" ./server; if($LASTEXITCODE){throw 'Server build error'}}
-} finally {
-    $env:GOOS,$env:GOARCH,$env:CGO_ENABLED=$old
+# Run with PowerShell 7. Only the generated dist/pages directory is public.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$out = Join-Path $root 'dist/pages'
+$layout = Get-Content "$PSScriptRoot/layout.html" -Raw
+$setup = (Get-Content "$PSScriptRoot/index.html" -Raw).TrimEnd()
+$policy = (Get-Content "$root/android/app/src/main/assets/privacy.txt" -Raw).Trim() -split '\r?\n\r?\n'
+
+# The app's text file uses blank lines between paragraphs. A section starts
+# with its heading and first paragraph separated by a single newline.
+$title, $date = $policy[0] -split '\r?\n', 2
+if ($title -ne 'Haus Media privacy policy' -or $date -notlike 'Effective *' -or $policy.Count -lt 2) {
+    throw 'Expected the privacy policy title, effective date and body.'
 }
-$notices=Join-Path $srv 'THIRD-PARTY.txt'
-foreach($module in @('github.com/hashicorp/mdns','github.com/miekg/dns','golang.org/x/crypto','golang.org/x/net','golang.org/x/sys')){
-    $dir=go list -m -f '{{.Dir}}' $module
-    if($LASTEXITCODE -or !$dir){throw "Cannot locate $module"}
-    Add-Content $notices "$module`n"
-    Get-Content -Raw (Join-Path $dir 'LICENSE') | Add-Content $notices
+$privacy = @(
+    '<p class="eyebrow">HAUS MEDIA</p><h1>Privacy policy</h1>'
+    "<small>$([Net.WebUtility]::HtmlEncode($date))</small>"
+    foreach ($block in $policy[1..($policy.Count - 1)]) {
+        $parts = $block -split '\r?\n', 2
+        if ($parts.Count -eq 2) {
+            "<h2>$([Net.WebUtility]::HtmlEncode($parts[0]))</h2>"
+        }
+        "<p>$([Net.WebUtility]::HtmlEncode($parts[-1]))</p>"
+    }
+) -join "`n"
+
+foreach ($asset in 'haus-ubuntu.zip', 'SHA256SUMS') {
+    if (!$setup.Contains("https://github.com/keiferstone/Haus-Media/releases/latest/download/$asset")) {
+        throw "Missing latest server release link for $asset"
+    }
 }
-Copy-Item deploy/haus-media.service.example $srv
-Get-ChildItem $srv -File | ForEach-Object {"$((Get-FileHash $_).Hash.ToLower())  $($_.Name)`n"} | Set-Content "$srv/SHA256SUMS" -Encoding ascii -NoNewline
-Compress-Archive "$srv/*" "$web/haus-ubuntu.zip" -Force
-"$((Get-FileHash "$web/haus-ubuntu.zip").Hash.ToLower())  haus-ubuntu.zip`n" | Set-Content "$web/SHA256SUMS" -Encoding ascii -NoNewline
+New-Item -ItemType Directory -Force $out | Out-Null
+Copy-Item "$PSScriptRoot/artwork/512.png" "$out/icon.png"
+$layout.Replace('{{title}}', 'Server setup').Replace('{{content}}', $setup) |
+    Set-Content "$out/index.html" -NoNewline
+$layout.Replace('{{title}}', 'Privacy policy').Replace('{{content}}', $privacy) |
+    Set-Content "$out/privacy.html" -NoNewline
