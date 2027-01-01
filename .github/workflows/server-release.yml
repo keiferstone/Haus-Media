@@ -1,0 +1,146 @@
+name: Ubuntu server
+run-name: Server ${{ inputs.mode || 'verify' }} ${{ inputs.version }} · @${{ github.actor }}
+
+on:
+  push:
+    branches: [main]
+    paths: &server_paths
+      - server/**
+      - go.mod
+      - go.sum
+      - deploy/haus-media.service.example
+      - play/build-website.ps1
+      - .github/workflows/server-release.yml
+  pull_request:
+    branches: [main]
+    paths: *server_paths
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify only or publish the latest Ubuntu release
+        type: choice
+        options: [verify, publish]
+        default: verify
+        required: true
+      version:
+        description: New server version for publication (X.Y.Z without a prefix)
+        type: string
+      notes:
+        description: Release summary and any upgrade instructions (required to publish)
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify modules, vet and test with the race detector
+        run: |
+          go mod download
+          go mod verify
+          go vet ./server
+          go test -race -count=1 ./server
+          node --check server/dashboard.js
+      - name: Scan server source for known vulnerabilities
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          govulncheck ./server
+      - name: Package both Linux architectures
+        shell: pwsh
+        run: ./play/build-website.ps1
+      - name: Check archive contents, checksums and both compiled binaries
+        id: bundle
+        working-directory: dist/website
+        run: |
+          sha256sum --strict -c SHA256SUMS
+          diff -u <(printf '%s\n' SHA256SUMS THIRD-PARTY.txt haus-amd64 haus-arm64 haus-media.service.example | sort) \
+                  <(unzip -Z1 haus-ubuntu.zip | sort)
+          unzip -q haus-ubuntu.zip -d checked
+          (cd checked && sha256sum --strict -c SHA256SUMS)
+          for arch in amd64 arm64; do
+            go version -m "checked/haus-$arch" | grep -F "GOARCH=$arch"
+            govulncheck -mode binary "checked/haus-$arch"
+          done
+          digest=$(sha256sum haus-ubuntu.zip | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Ubuntu ZIP SHA-256: $digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ubuntu-${{ github.run_id }}
+          path: |
+            dist/website/haus-ubuntu.zip
+            dist/website/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' && github.ref == 'refs/heads/main' && github.repository_id == '1518496280'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: ubuntu-server-publish
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ubuntu-${{ github.run_id }}
+      - name: Verify tested artifact and prepare release notes
+        env:
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          printf '%s  haus-ubuntu.zip\n' "$DIGEST" | cmp - SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          [[ "$NOTES" =~ [^[:space:]] ]] || { echo 'Supply release notes'; exit 1; }
+          printf '%s\n\n' "$NOTES" > notes.md
+          echo 'Download **haus-ubuntu.zip** and **SHA256SUMS**. Follow the [Ubuntu setup and upgrade guide](https://keiferstone.github.io/Haus-Media/) for x86-64 and ARM64.' >> notes.md
+      - name: Publish a new version at the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          [[ "$VERSION" =~ $pattern ]] || { echo 'Expected X.Y.Z'; exit 1; }
+          tag="server-v$VERSION"
+          latest=$(gh release view --json tagName --jq .tagName)
+          [[ "$latest" == server-v* && "${latest#server-v}" =~ $pattern ]]
+          if [[ "$tag" == "$latest" ]] || ! printf '%s\n' "$latest" "$tag" | sort -V -C; then
+            echo "Version must be newer than $latest"; exit 1
+          fi
+          [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || {
+            echo 'main changed. Start a fresh run.'; exit 1;
+          }
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "Tag $tag already exists"; exit 1
+          fi
+          gh release create "$tag" haus-ubuntu.zip SHA256SUMS --target "$GITHUB_SHA" \
+            --title "Haus Media Server $VERSION for Ubuntu" --notes-file notes.md --latest
+      - name: Verify public website download targets
+        run: |
+          mkdir public
+          for file in SHA256SUMS haus-ubuntu.zip; do
+            curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GH_REPO/releases/latest/download/$file" -o "public/$file"
+            cmp "$file" "public/$file"
+          done
+          (cd public && sha256sum --strict -c SHA256SUMS)
