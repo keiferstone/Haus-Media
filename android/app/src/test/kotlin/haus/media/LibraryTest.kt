@@ -1,66 +1,73 @@
 package haus.media
 
+import haus.media.data.Download
+import haus.media.data.SyncAction
+import haus.media.data.reconcileProgress
+import haus.media.model.Title
+import haus.media.model.formatDurationClock
+import haus.media.model.joinMetadataFields
+import haus.media.model.matching
 import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryTest {
-    private val song =
+    private val songTitle =
         Title(
-            "1",
-            "Red",
-            "Music",
+            id = "1",
+            name = "Red",
+            category = "Music",
             artist = "Juniper",
             album = "Routes",
             year = "2017",
             genre = "Folk",
-            audio = true,
+            isAudio = true,
             position = 10000,
             updated = 11,
         )
-    private val movie =
+    private val movieTitle =
         Title(
-            "2",
-            "Blue",
-            "Movies",
+            id = "2",
+            name = "Blue",
+            category = "Movies",
             folder = "Season 2",
             fileTitle = "untagged",
             position = 8000,
             updated = 20,
         )
-    private val items = listOf(song, movie, Title("3", "Green", "Music", updated = 99))
+    private val sampleTitles = listOf(songTitle, movieTitle, Title(id = "3", name = "Green", category = "Music", updated = 99))
 
     @Test fun recentUsesLatestUnfinishedBookmark() {
-        assertEquals(listOf(movie, song), items.matching("Recent", ""))
-        assertEquals(listOf(song), items.matching("Recent", " JUNIPER "))
+        assertEquals(listOf(movieTitle, songTitle), sampleTitles.matching("Recent", ""))
+        assertEquals(listOf(songTitle), sampleTitles.matching("Recent", " JUNIPER "))
     }
 
     @Test fun searchRespectsActiveCategoryAndMetadata() {
-        for (term in listOf("routes", "FOLK", "2017", "Juniper")) {
-            assertEquals(listOf(song), items.matching("Music", term))
+        for (searchTerm in listOf("routes", "FOLK", "2017", "Juniper")) {
+            assertEquals(listOf(songTitle), sampleTitles.matching("Music", searchTerm))
         }
-        assertTrue(items.matching("Music", "blue").isEmpty())
-        assertEquals(listOf(movie), items.matching("All", "untagged"))
-        assertEquals(listOf(movie), items.matching("All", "season"))
-        assertTrue(song.music)
-        assertFalse(song.copy(format = "m4b").music)
-        assertFalse(song.copy(category = "Audiobooks").music)
+        assertTrue(sampleTitles.matching("Music", "blue").isEmpty())
+        assertEquals(listOf(movieTitle), sampleTitles.matching("All", "untagged"))
+        assertEquals(listOf(movieTitle), sampleTitles.matching("All", "season"))
+        assertTrue(songTitle.isMusic)
+        assertFalse(songTitle.copy(format = "m4b").isMusic)
+        assertFalse(songTitle.copy(category = "Audiobooks").isMusic)
     }
 
     @Test fun offlineProgressAsksOnlyWhenBothSidesChanged() {
-        val title = movie.copy(position = 5000, version = 3)
-        val server = movie.copy(position = 9000, version = 4)
-        assertEquals(Sync.PULL, reconcile(Download(title, 1), server))
-        assertEquals(Sync.PUSH, reconcile(Download(title, 1, dirty = true), server.copy(version = 3)))
-        assertEquals(Sync.ASK, reconcile(Download(title, 1, dirty = true), server))
-        assertEquals(Sync.PULL, reconcile(Download(title, 1, dirty = true), server.copy(position = 5000)))
+        val localTitle = movieTitle.copy(position = 5000, version = 3)
+        val serverTitle = movieTitle.copy(position = 9000, version = 4)
+        assertEquals(SyncAction.PULL, reconcileProgress(Download(localTitle), serverTitle))
+        assertEquals(SyncAction.PUSH, reconcileProgress(Download(localTitle, isDirty = true), serverTitle.copy(version = 3)))
+        assertEquals(SyncAction.ASK, reconcileProgress(Download(localTitle, isDirty = true), serverTitle))
+        assertEquals(SyncAction.PULL, reconcileProgress(Download(localTitle, isDirty = true), serverTitle.copy(position = 5000)))
     }
 
     @Test fun downloadedFilter() {
-        assertEquals(listOf(movie), items.matching("Downloaded", "", setOf("2")))
+        assertEquals(listOf(movieTitle), sampleTitles.matching("Downloaded", "", setOf("2")))
     }
 
     @Test fun durationAndLabels() {
-        assertEquals("1:02:03", clock(3723000))
-        assertEquals("Routes  ·  Folk", describe("Routes", "", "Routes", "Folk"))
+        assertEquals("1:02:03", formatDurationClock(3723000))
+        assertEquals("Routes  ·  Folk", joinMetadataFields("Routes", "", "Routes", "Folk"))
     }
 }

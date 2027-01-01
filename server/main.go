@@ -30,6 +30,7 @@ type Item struct {
 	ID, Title, Folder, Category, Format string
 	Audio                               bool
 	path                                string
+	Size                                int64
 	Bookmark
 }
 type Library struct {
@@ -89,7 +90,11 @@ func (l *Library) scan(roots []string) error {
 			}
 			id := fmt.Sprintf("%x", sha256.Sum256([]byte(path)))
 			title := strings.ReplaceAll(strings.TrimSuffix(d.Name(), ext), "_", " ")
-			next[id] = Item{ID: id, Title: title, FileTitle: title, Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			next[id] = Item{ID: id, Title: title, FileTitle: title, Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path, Size: info.Size()}
 			return nil
 		})
 		if err != nil {
@@ -99,6 +104,7 @@ func (l *Library) scan(roots []string) error {
 	l.Lock()
 	for id := range next {
 		if old, ok := l.items[id]; ok {
+			old.Size = next[id].Size
 			next[id] = old
 		}
 	}

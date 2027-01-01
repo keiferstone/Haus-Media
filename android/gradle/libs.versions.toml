@@ -8,6 +8,7 @@ lifecycle = "2.10.0"
 navigation = "2.9.7"
 coroutines = "1.10.2"
 libvlc = "3.7.8"
+work = "2.12.0"
 junit = "4.13.2"
 runner = "1.7.0"
 ktlintGradle = "15.0.1"
@@ -26,6 +27,7 @@ lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-com
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 libvlc = { module = "org.videolan.android:libvlc-all", version.ref = "libvlc" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "runner" }

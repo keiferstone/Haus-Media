@@ -1,0 +1,310 @@
+package haus.media.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
+import haus.media.R
+import haus.media.model.DOWNLOADS_ENDPOINT
+import haus.media.model.ProgressConflict
+import haus.media.model.SAMPLE_ENDPOINT
+import haus.media.model.Title
+import haus.media.model.toTitle
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+internal class AccessEndedIOException : IOException()
+
+// A single queue preserves the order of bookmark writes and subsequent title reads,
+// including when the player is closed or switched to a different output.
+private val libraryIoDispatcher = Dispatchers.IO.limitedParallelism(1)
+internal val progressWriteScope = CoroutineScope(SupervisorJob() + libraryIoDispatcher)
+
+internal class LibraryRepository(
+    private val context: Context,
+) {
+    val downloadStore = DownloadStore(context)
+    private val samplePreferences = context.getSharedPreferences("samples", 0)
+    private val sampleTitles = listOf("Tidal Light", "Amber Valley", "Night Passage", "Still Waters", "Ember Ridge", "Violet Hour")
+    private val sampleCategories = listOf("Coast", "Mountains", "Night", "Coast", "Mountains", "Night")
+    private val imageDecodeDispatcher = Dispatchers.IO.limitedParallelism(3)
+    private val artworkCache =
+        object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+            override fun sizeOf(
+                key: String,
+                value: Bitmap,
+            ) = value.allocationByteCount
+        }
+
+    fun clearArtworkCache() = artworkCache.evictAll()
+
+    private fun openConnection(url: String) =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 4000
+            readTimeout = 8000
+            instanceFollowRedirects = false
+        }
+
+    private fun executeRequest(
+        url: String,
+        body: JSONObject? = null,
+        method: String = "PUT",
+    ): String {
+        val connection = openConnection(url)
+        try {
+            if (body != null) {
+                connection.requestMethod = method
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { outputStream -> outputStream.write(body.toString().toByteArray()) }
+            }
+            when (connection.responseCode) {
+                403 -> throw AccessEndedIOException()
+                409 -> throw ConcurrentModificationException()
+                200 -> Unit
+                else -> throw IOException("Request failed")
+            }
+            return connection.inputStream.bufferedReader().use { reader ->
+                if (method != "POST") {
+                    reader.readText()
+                } else {
+                    val buffer = CharArray(1025)
+                    var charsRead = 0
+                    while (charsRead < buffer.size) {
+                        val readCount = reader.read(buffer, charsRead, buffer.size - charsRead)
+                        if (readCount < 0) break
+                        charsRead += readCount
+                    }
+                    require(charsRead < buffer.size)
+                    String(buffer, 0, charsRead)
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun requestConnectState(
+        serverRootUrl: String,
+        deviceName: String,
+        deviceToken: String,
+        isCancelled: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
+        val requestBody = JSONObject().put("name", deviceName).put("token", deviceToken).put("cancel", isCancelled)
+        JSONObject(executeRequest(serverRootUrl + "connect", requestBody, "POST")).getString("state")
+    }
+
+    private fun buildSampleTitle(sampleIndex: Int) =
+        Title(
+            id = sampleIndex.toString(),
+            name = sampleTitles[sampleIndex],
+            category = sampleCategories[sampleIndex],
+            folder = sampleCategories[sampleIndex] + " / Silent short",
+            overview = context.getString(R.string.library_sample_overview),
+            position = samplePreferences.getInt("pos$sampleIndex", 0).toLong(),
+            duration = 40000,
+            updated = samplePreferences.getLong("time$sampleIndex", 0),
+        )
+
+    suspend fun listTitles(libraryEndpoint: String) =
+        withContext(libraryIoDispatcher) {
+            if (libraryEndpoint == SAMPLE_ENDPOINT) {
+                sampleTitles.indices.map(::buildSampleTitle)
+            } else if (libraryEndpoint == DOWNLOADS_ENDPOINT) {
+                downloadStore.completedTitles()
+            } else {
+                val jsonArray = JSONArray(executeRequest(libraryEndpoint + "library"))
+                List(jsonArray.length()) { index -> jsonArray.getJSONObject(index).toTitle() }
+            }
+        }
+
+    suspend fun fetchTitle(
+        libraryEndpoint: String,
+        titleId: String,
+    ) = withContext(libraryIoDispatcher) { JSONObject(executeRequest(libraryEndpoint + "library/$titleId")).toTitle() }
+
+    suspend fun openTitle(
+        libraryEndpoint: String,
+        titleId: String,
+    ) = withContext(libraryIoDispatcher) {
+        val downloadedTitle = downloadStore[titleId]?.title
+        if (libraryEndpoint != SAMPLE_ENDPOINT && downloadedTitle != null && downloadStore.isReady(titleId)) {
+            downloadedTitle to Uri.fromFile(downloadStore.mediaFile(downloadedTitle))
+        } else if (libraryEndpoint == DOWNLOADS_ENDPOINT) {
+            throw IOException("Download unavailable")
+        } else if (libraryEndpoint == SAMPLE_ENDPOINT) {
+            val title = buildSampleTitle(titleId.toInt())
+            val cachedFile = File(context.cacheDir, "scene$titleId.mp4")
+            context.assets.open("sample/scene$titleId.mp4").use { inputStream ->
+                cachedFile.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
+            }
+            title to Uri.fromFile(cachedFile)
+        } else {
+            JSONObject(executeRequest(libraryEndpoint + "library/$titleId")).toTitle() to
+                Uri.parse(libraryEndpoint + "media/$titleId")
+        }
+    }
+
+    // Called only on progressWriteScope.
+    fun saveProgress(
+        libraryEndpoint: String,
+        titleId: String,
+        position: Long,
+        duration: Long,
+        version: Long,
+    ): Long {
+        if (libraryEndpoint == SAMPLE_ENDPOINT) {
+            samplePreferences
+                .edit()
+                .putInt("pos$titleId", position.toInt())
+                .putLong("time$titleId", System.currentTimeMillis())
+                .apply()
+            return version
+        }
+        val isDownloaded = downloadStore[titleId] != null
+        downloadStore.recordProgress(titleId, position, duration)
+        if (libraryEndpoint == DOWNLOADS_ENDPOINT) return version
+        return try {
+            sendProgress(libraryEndpoint, titleId, position, duration, version).also { nextVersion ->
+                downloadStore.markSynced(titleId, nextVersion)
+            }
+        } catch (exception: IOException) {
+            // Downloaded titles keep their progress and sync on a later refresh.
+            if (!isDownloaded) throw exception
+            version
+        } catch (exception: ConcurrentModificationException) {
+            if (!isDownloaded) throw exception
+            version
+        }
+    }
+
+    private fun sendProgress(
+        libraryEndpoint: String,
+        titleId: String,
+        position: Long,
+        duration: Long,
+        version: Long,
+    ): Long {
+        val requestBody = JSONObject().put("Position", position).put("Duration", duration).put("Version", version)
+        return JSONObject(executeRequest(libraryEndpoint + "progress/$titleId", requestBody)).getLong("Version")
+    }
+
+    private fun pushLocalProgress(
+        libraryEndpoint: String,
+        localTitle: Title,
+        serverVersion: Long,
+    ) {
+        val nextVersion = sendProgress(libraryEndpoint, localTitle.id, localTitle.position, localTitle.duration, serverVersion)
+        downloadStore.markSynced(localTitle.id, nextVersion)
+    }
+
+    /** Syncs downloaded titles with the server and returns those that need the user's choice. */
+    suspend fun syncDownloads(
+        libraryEndpoint: String,
+        serverTitles: List<Title>,
+    ) = withContext(libraryIoDispatcher) {
+        serverTitles.mapNotNull { serverTitle ->
+            val localDownload = downloadStore[serverTitle.id] ?: return@mapNotNull null
+            when (reconcileProgress(localDownload, serverTitle)) {
+                SyncAction.PULL -> downloadStore.adoptServerTitle(serverTitle)
+                SyncAction.PUSH ->
+                    try {
+                        pushLocalProgress(libraryEndpoint, localDownload.title, serverTitle.version)
+                    } catch (_: IOException) {
+                        // Still dirty, so the next refresh retries.
+                    } catch (_: ConcurrentModificationException) {
+                    }
+                SyncAction.ASK -> return@mapNotNull ProgressConflict(localDownload.title, serverTitle)
+            }
+            null
+        }
+    }
+
+    suspend fun resolveConflict(
+        libraryEndpoint: String,
+        conflict: ProgressConflict,
+        keepDeviceProgress: Boolean,
+    ) = withContext(libraryIoDispatcher) {
+        if (keepDeviceProgress) {
+            val localTitle = downloadStore[conflict.localTitle.id]?.title ?: conflict.localTitle
+            pushLocalProgress(libraryEndpoint, localTitle, conflict.serverTitle.version)
+        } else {
+            downloadStore.adoptServerTitle(conflict.serverTitle)
+        }
+    }
+
+    suspend fun startDownload(
+        libraryEndpoint: String,
+        titleId: String,
+    ) = withContext(Dispatchers.IO) {
+        val title = fetchTitle(libraryEndpoint, titleId)
+        val artworkBytes =
+            if (title.artworkPath.isEmpty()) {
+                null
+            } else {
+                val connection = openConnection(libraryEndpoint + "art/$titleId")
+                try {
+                    if (connection.responseCode == 200) connection.inputStream.use { it.readBytes() } else null
+                } catch (_: IOException) {
+                    null
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        downloadStore.startDownload(libraryEndpoint + "media/$titleId", title, artworkBytes)
+    }
+
+    suspend fun fetchMetadataSettings(libraryEndpoint: String) =
+        withContext(libraryIoDispatcher) { JSONObject(executeRequest(libraryEndpoint + "settings")) }
+
+    suspend fun updateServerRoute(
+        libraryEndpoint: String,
+        route: String,
+        requestBody: JSONObject,
+    ) = withContext(libraryIoDispatcher) {
+        executeRequest(libraryEndpoint + route, requestBody)
+        clearArtworkCache()
+    }
+
+    suspend fun loadArtwork(
+        libraryEndpoint: String,
+        title: Title,
+    ): Bitmap? =
+        withContext(imageDecodeDispatcher) {
+            val storedArtwork = downloadStore.artworkFile(title.id).takeIf { libraryEndpoint != SAMPLE_ENDPOINT && it.isFile }
+            if (libraryEndpoint != SAMPLE_ENDPOINT &&
+                storedArtwork == null &&
+                (libraryEndpoint == DOWNLOADS_ENDPOINT || title.artworkPath.isEmpty())
+            ) {
+                return@withContext null
+            }
+            val cacheKey = libraryEndpoint + title.artworkPath.ifEmpty { title.id }
+            artworkCache.get(cacheKey)?.let { return@withContext it }
+            try {
+                val bitmap =
+                    if (libraryEndpoint == SAMPLE_ENDPOINT) {
+                        context.assets.open("sample/scene${title.id}.jpg").use { BitmapFactory.decodeStream(it) }
+                    } else if (storedArtwork != null) {
+                        BitmapFactory.decodeFile(storedArtwork.path)
+                    } else {
+                        val connection = openConnection(libraryEndpoint + "art/" + title.id)
+                        try {
+                            if (connection.responseCode != 200) return@withContext null
+                            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }
+                ensureActive()
+                bitmap?.also { artworkCache.put(cacheKey, it) }
+            } catch (_: IOException) {
+                null
+            }
+        }
+}

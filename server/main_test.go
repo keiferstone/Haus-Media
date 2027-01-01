@@ -54,7 +54,7 @@ func TestHandoff(t *testing.T) {
 	}
 	serve("GET", "/wrong/library", "", 404)
 	i := list()
-	if i.Category != "TV Shows" || i.Title != "Episode 01" || i.Folder != "TV Shows/Series/Season 1" {
+	if i.Category != "TV Shows" || i.Title != "Episode 01" || i.Folder != "TV Shows/Series/Season 1" || i.Size != 10 {
 		t.Fatal(i)
 	}
 	if serve("GET", "/media/"+i.ID, "", 206) != "3456" {
