@@ -60,7 +60,8 @@ haus/media/
     ├── CastOutputManager.kt      # LibVLC Cast renderer discovery/selection
     ├── CastService.kt            # Foreground MediaSession Service
     ├── Nearby.kt                 # Server, DiscoveryState, discoverNearbyServers()
-    └── PlaybackController.kt     # LibVLC playback session controller
+    ├── PlaybackController.kt     # LibVLC playback session controller
+    └── VlcIntent.kt              # Scoped media handoff to the VLC Android app
 ```
 
 ### Dependency direction

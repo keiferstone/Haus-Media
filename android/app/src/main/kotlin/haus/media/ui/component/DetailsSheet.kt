@@ -1,6 +1,7 @@
 package haus.media.ui.component
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.Formatter
@@ -30,10 +31,14 @@ import haus.media.model.Title
 import haus.media.model.formatDurationClock
 import haus.media.model.joinMetadataFields
 import haus.media.platform.PlaybackController
+import haus.media.platform.vlcViewIntent
 import haus.media.ui.theme.LocalIsTv
 import haus.media.ui.theme.Panel
 import haus.media.ui.theme.SheetProperties
 import haus.media.ui.theme.Slate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.Locale
 
 @Composable
@@ -49,6 +54,11 @@ internal fun DetailsSheet(
     val downloadStates by viewModel.downloadStates.collectAsStateWithLifecycle()
     val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
     val isServerConnected = viewModel.isServerLibrary && !catalogState.isOffline
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var isVlcConfirmationVisible by remember { mutableStateOf(false) }
+    var isPreparingVlc by remember { mutableStateOf(false) }
+    var vlcError by remember { mutableStateOf<Int?>(null) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = isTv),
@@ -120,8 +130,18 @@ internal fun DetailsSheet(
                     }
                 }
             }
+            Action(
+                label = stringResource(R.string.details_open_vlc),
+                modifier = Modifier.fillMaxWidth(),
+                isEnabled = !isPreparingVlc,
+                secondaryColor = Slate,
+            ) {
+                vlcError = null
+                isVlcConfirmationVisible = true
+            }
+            if (isPreparingVlc) Note(stringResource(R.string.details_vlc_preparing))
+            vlcError?.let { Note(stringResource(it)) }
             val download = downloadStates[title.id]
-            val context = LocalContext.current
             val notificationPermissionLauncher =
                 rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.startDownload(title.id) }
             // The download runs either way; permission only makes its progress notification visible.
@@ -174,5 +194,42 @@ internal fun DetailsSheet(
         if (isTv && (playbackController == null || playbackController.isReady)) {
             LaunchedEffect(title.id, playbackController?.isReady) { playButtonFocusRequester.requestFocus() }
         }
+    }
+    if (isVlcConfirmationVisible) {
+        Confirm(
+            title = stringResource(R.string.details_open_vlc),
+            body = stringResource(R.string.details_vlc_confirm),
+            confirmLabel = stringResource(R.string.details_open_vlc),
+            onCancel = { isVlcConfirmationVisible = false },
+            onConfirm = {
+                isVlcConfirmationVisible = false
+                isPreparingVlc = true
+                val endpoint = viewModel.libraryEndpoint
+                coroutineScope.launch {
+                    try {
+                        val (openedTitle, mediaUri) =
+                            playbackController?.let { it.title to it.mediaUri }
+                                ?: viewModel.libraryRepository.openTitle(endpoint, title.id)
+                        context.startActivity(vlcViewIntent(context, openedTitle, mediaUri))
+                        onDismiss()
+                        if (playbackController != null && viewModel.activePlayback === playbackController) {
+                            viewModel.closePlayer()
+                        }
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (_: ActivityNotFoundException) {
+                        vlcError = R.string.details_vlc_unavailable
+                    } catch (_: IOException) {
+                        vlcError = R.string.details_vlc_failed
+                    } catch (_: SecurityException) {
+                        vlcError = R.string.details_vlc_failed
+                    } catch (_: IllegalArgumentException) {
+                        vlcError = R.string.details_vlc_failed
+                    } finally {
+                        isPreparingVlc = false
+                    }
+                }
+            },
+        )
     }
 }

@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class PlaybackController(
     val viewModel: HausAndroidViewModel,
     val title: Title,
-    private val mediaUri: Uri,
+    val mediaUri: Uri,
     private val libraryEndpoint: String,
 ) {
     val application: Application get() = viewModel.getApplication()

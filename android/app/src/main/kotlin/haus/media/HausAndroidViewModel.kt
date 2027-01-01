@@ -182,11 +182,12 @@ internal class HausAndroidViewModel(
     fun refresh(
         titleId: String? = null,
         shouldRestart: Boolean = false,
+        isPullRefresh: Boolean = false,
     ) {
         if (!isActive || libraryEndpoint.isBlank() || activePlayback != null) return
         loadingJob?.cancel()
         val currentEndpoint = libraryEndpoint
-        mutableCatalogState.update { it.copy(isLoading = true, errorMessage = null) }
+        mutableCatalogState.update { it.copy(isLoading = true, isPullRefreshing = isPullRefresh, errorMessage = null) }
         loadingJob =
             viewModelScope.launch {
                 try {
@@ -194,7 +195,7 @@ internal class HausAndroidViewModel(
                         loadCatalog(currentEndpoint)
                     } else if (isReadyToPlay(currentEndpoint, titleId, shouldRestart)) {
                         val (title, mediaUri) = libraryRepository.openTitle(currentEndpoint, titleId)
-                        mutableCatalogState.update { it.copy(isLoading = false) }
+                        mutableCatalogState.update { it.copy(isLoading = false, isPullRefreshing = false) }
                         resumeFocusTitleId = titleId
                         activePlayback =
                             PlaybackController(
@@ -204,7 +205,7 @@ internal class HausAndroidViewModel(
                                 libraryEndpoint = currentEndpoint,
                             )
                     } else {
-                        mutableCatalogState.update { it.copy(isLoading = false) }
+                        mutableCatalogState.update { it.copy(isLoading = false, isPullRefreshing = false) }
                     }
                 } catch (exception: CancellationException) {
                     throw exception
@@ -223,7 +224,7 @@ internal class HausAndroidViewModel(
                         )
                     } else {
                         mutableCatalogState.update {
-                            it.copy(isLoading = false, errorMessage = getString(R.string.library_open_error))
+                            it.copy(isLoading = false, isPullRefreshing = false, errorMessage = getString(R.string.library_open_error))
                         }
                     }
                 }

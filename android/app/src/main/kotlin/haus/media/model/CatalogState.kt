@@ -4,6 +4,7 @@ internal data class CatalogState(
     val titles: List<Title> = emptyList(),
     val filters: List<String> = listOf("All", "Recent"),
     val isLoading: Boolean = false,
+    val isPullRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val isOffline: Boolean = false,
 )

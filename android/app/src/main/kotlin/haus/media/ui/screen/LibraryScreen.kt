@@ -199,8 +199,8 @@ internal fun LibraryScreen(
                     titleGrid()
                 } else {
                     PullToRefreshBox(
-                        isRefreshing = catalogState.isLoading,
-                        onRefresh = { viewModel.refresh() },
+                        isRefreshing = catalogState.isPullRefreshing,
+                        onRefresh = { viewModel.refresh(isPullRefresh = true) },
                         modifier = Modifier.fillMaxSize(),
                     ) { titleGrid() }
                 }

@@ -154,7 +154,9 @@ internal class LibraryRepository(
             throw IOException("Download unavailable")
         } else if (libraryEndpoint == SAMPLE_ENDPOINT) {
             val title = buildSampleTitle(titleId.toInt())
-            val cachedFile = File(context.cacheDir, "scene$titleId.mp4")
+            val sampleDirectory = File(context.cacheDir, "samples")
+            if (!sampleDirectory.isDirectory && !sampleDirectory.mkdirs()) throw IOException("Cannot create sample cache")
+            val cachedFile = File(sampleDirectory, "scene$titleId.mp4")
             context.assets.open("sample/scene$titleId.mp4").use { inputStream ->
                 cachedFile.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
             }

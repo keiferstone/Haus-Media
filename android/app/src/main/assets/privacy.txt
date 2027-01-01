@@ -20,6 +20,9 @@ The server reads metadata from filenames, embedded tags and local NFO files. It 
 Casting
 Opening Cast searches the local network for receiver names and addresses. When you choose a device and play a title, your phone relays the stream to that receiver. Playback can continue in the background. The receiver and its services may process media and usage information under their own policies.
 
+Opening in VLC
+If you choose Open in VLC, the VLC app receives the selected media. Streaming shares your server address and device credential with VLC. Downloads and samples are shared through a temporary, read-only file permission. VLC manages its own playback progress; it is not synchronized with Haus Media. VLC handles the media and associated information under its own policies.
+
 Retention and control
 Settings → Forget server removes saved connection details from this device and cancels unfinished downloads. Finished downloads remain playable locally and no longer sync, even if you reconnect. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and metadata settings, or revoke individual devices in the v1.1.0 dashboard. Forgetting a server locally leaves its approval on the server until revoked.
 

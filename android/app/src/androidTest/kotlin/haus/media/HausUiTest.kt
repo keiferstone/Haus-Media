@@ -1,5 +1,7 @@
 package haus.media
 
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -16,12 +18,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import haus.media.app.HausApp
+import haus.media.data.progressWriteScope
 import haus.media.model.DOWNLOADS_ENDPOINT
 import haus.media.model.SAMPLE_ENDPOINT
 import haus.media.ui.screen.FilterStrip
 import haus.media.ui.theme.HausTheme
+import kotlinx.coroutines.launch
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalTestApi::class)
 class HausUiTest {
@@ -70,6 +78,32 @@ class HausUiTest {
     @Test fun mobileDownloadsBack() = checkDownloadsBack(isTv = false)
 
     @Test fun televisionDownloadsBack() = checkDownloadsBack(isTv = true)
+
+    @Test fun pullRefreshIndicatorOnlyAppearsForGesture() {
+        val viewModel = openSampleLibrary(isTv = false)
+        val blocked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        progressWriteScope.launch {
+            blocked.countDown()
+            release.await(60, TimeUnit.SECONDS)
+        }
+        try {
+            check(blocked.await(5, TimeUnit.SECONDS))
+            val indicator = SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate)
+            composeRule.runOnIdle { viewModel.refresh() }
+            composeRule.onNodeWithText("Updating library…").assertIsDisplayed()
+            composeRule.onAllNodes(indicator).assertCountEquals(0)
+            composeRule.onNodeWithText("Tidal Light").performTouchInput { swipeDown() }
+            composeRule.waitUntil(5000) { viewModel.catalogState.value.isPullRefreshing }
+            composeRule.onNode(indicator).assertIsDisplayed()
+            composeRule.runOnIdle { viewModel.refresh() }
+            composeRule.onNodeWithText("Updating library…").assertIsDisplayed()
+            composeRule.onAllNodes(indicator).assertCountEquals(0)
+        } finally {
+            release.countDown()
+        }
+        composeRule.waitUntil(15000) { composeRule.onAllNodesWithText("6 titles").fetchSemanticsNodes().isNotEmpty() }
+    }
 
     @Test fun filterEdges() {
         val filterNames = listOf("All", "Recent", "Coast", "Mountains", "Night", "Documentaries")
@@ -213,6 +247,107 @@ class HausUiTest {
         composeRule.onNodeWithText("Cast to").assertExists()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.onNodeWithText("6 titles").assertExists()
+    }
+
+    @Test fun openInVlcConfirmation() {
+        val viewModel = openSampleLibrary(isTv = false)
+        composeRule.onNodeWithText("Tidal Light").performTouchInput { longClick() }
+        composeRule.onNodeWithText("Open in VLC").performScrollTo().performClick()
+        composeRule.onNodeWithText("VLC manages its own playback progress", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("device credential", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.runOnIdle { check(viewModel.activePlayback == null) }
+        composeRule.onNodeWithText("Open in VLC").assertExists()
+    }
+
+    @Test fun openInVlcWhenNotInstalled() {
+        assumeFalse(isVlcInstalled())
+        openSampleLibrary(isTv = false)
+        composeRule.onNodeWithText("Tidal Light").performTouchInput { longClick() }
+        composeRule.onNodeWithText("Open in VLC").performScrollTo().performClick()
+        composeRule.onAllNodes(hasText("Open in VLC") and hasClickAction()).onLast().performClick()
+        composeRule.waitUntil(10000) {
+            composeRule.onAllNodesWithText("VLC could not be opened", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("VLC could not be opened", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun openSampleInVlc() {
+        assumeTrue(isVlcInstalled())
+        openSampleLibrary(isTv = false)
+        composeRule.onNodeWithText("Tidal Light").performTouchInput { longClick() }
+        composeRule.onNodeWithText("Open in VLC").performScrollTo().performClick()
+        composeRule.onAllNodes(hasText("Open in VLC") and hasClickAction()).onLast().performClick()
+        assertVlcPlaying()
+    }
+
+    @Test fun playerOpenInVlcWhenNotInstalled() {
+        assumeFalse(isVlcInstalled())
+        val viewModel = openSampleLibrary(isTv = false)
+        composeRule.onNodeWithText("Tidal Light").performClick()
+        composeRule.waitUntil(20000) { viewModel.activePlayback?.isSeekable == true }
+        val playback = checkNotNull(viewModel.activePlayback)
+        composeRule.onNodeWithContentDescription("Pause").performClick()
+        composeRule.waitUntil(5000) { playback.isPaused }
+        composeRule.onNodeWithContentDescription("Title options").performClick()
+        composeRule.onNodeWithText("Open in VLC").performScrollTo().performClick()
+        composeRule.onAllNodes(hasText("Open in VLC") and hasClickAction()).onLast().performClick()
+        composeRule.waitUntil(10000) {
+            composeRule.onAllNodesWithText("VLC could not be opened", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.runOnIdle {
+            check(viewModel.activePlayback === playback && playback.isPaused && !playback.isClosed)
+            viewModel.closePlayer()
+        }
+    }
+
+    @Test fun openPlayerInVlc() {
+        assumeTrue(isVlcInstalled())
+        val viewModel = openSampleLibrary(isTv = false)
+        composeRule.onNodeWithText("Tidal Light").performClick()
+        composeRule.waitUntil(20000) { viewModel.activePlayback?.isSeekable == true }
+        val playback = checkNotNull(viewModel.activePlayback)
+        composeRule.onNodeWithContentDescription("Pause").performClick()
+        composeRule.waitUntil(5000) { playback.isPaused }
+        composeRule.onNodeWithContentDescription("Title options").performClick()
+        composeRule.onNodeWithText("Open in VLC").performScrollTo().performClick()
+        composeRule.onAllNodes(hasText("Open in VLC") and hasClickAction()).onLast().performClick()
+        assertVlcPlaying()
+        composeRule.runOnIdle { check(playback.isClosed && viewModel.activePlayback == null) }
+    }
+
+    private fun assertVlcPlaying() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.elapsedRealtime() + 15000
+        var isVlcVisible = false
+        while (!isVlcVisible && SystemClock.elapsedRealtime() < deadline) {
+            isVlcVisible = automation.rootInActiveWindow?.packageName == "org.videolan.vlc"
+            if (!isVlcVisible) Thread.sleep(100)
+        }
+        check(isVlcVisible)
+        var isPlaying = false
+        while (!isPlaying && SystemClock.elapsedRealtime() < deadline) {
+            val sessions =
+                ParcelFileDescriptor
+                    .AutoCloseInputStream(automation.executeShellCommand("dumpsys media_session"))
+                    .bufferedReader()
+                    .use { it.readText() }
+            val vlcSession = sessions.substringAfter("VLC org.videolan.vlc/VLC/", "")
+            val state = vlcSession.lineSequence().firstOrNull { it.trimStart().startsWith("state=PlaybackState") }
+            isPlaying = state?.contains("state=PLAYING(3)") == true
+            if (!isPlaying) Thread.sleep(100)
+        }
+        check(isPlaying) { "VLC did not start playing the sample" }
+    }
+
+    private fun isVlcInstalled(): Boolean {
+        val packages =
+            ParcelFileDescriptor
+                .AutoCloseInputStream(
+                    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm list packages org.videolan.vlc"),
+                ).bufferedReader()
+                .use { it.readText() }
+        return packages.contains("package:org.videolan.vlc")
     }
 
     @Test fun playerOptionsSheet() {

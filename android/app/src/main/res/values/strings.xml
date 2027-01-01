@@ -115,6 +115,11 @@
     <!-- Details sheet -->
     <string name="details_track">Track %1$s</string>
     <string name="details_start_over">Start from beginning</string>
+    <string name="details_open_vlc">Open in VLC</string>
+    <string name="details_vlc_confirm">VLC manages its own playback progress; Haus Media won’t sync it. For streaming, VLC also receives your server address and device credential.</string>
+    <string name="details_vlc_preparing">Preparing media for VLC…</string>
+    <string name="details_vlc_unavailable">VLC could not be opened. Install or enable VLC for Android and try again.</string>
+    <string name="details_vlc_failed">Could not open this media in VLC. Check your connection and try again.</string>
 
     <!-- Settings -->
     <string name="settings_sample_title">Sample library</string>
