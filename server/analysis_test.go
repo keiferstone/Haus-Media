@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -86,5 +87,81 @@ func TestManagerSingleRootFolderSuggestions(t *testing.T) {
 		default:
 			t.Fatalf("unexpected media format: %s", item.Format)
 		}
+	}
+}
+
+func TestExistingNFOCorrectionSuggestions(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "Atlas.2022.1080p.mp4")
+	if err := os.WriteFile(path, []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Atlas.2022.1080p.nfo"), []byte("<movie><title>Wrong Title</title><year>2018</year></movie>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	i := Item{path: path, mediaRoot: dir, FileTitle: "Atlas.2022.1080p"}
+	v, _ := inspect(i, metadataRecord{})
+	if v.Values["title"] != "Wrong Title" || v.Values["year"] != "2018" {
+		t.Fatalf("existing NFO values were not preserved: %v", v.Values)
+	}
+	if v.Suggested["title"].Value != "Atlas" || v.Suggested["year"].Value != "2022" || !slices.Contains(v.Issues, "NFO mismatch") {
+		t.Fatalf("missing NFO correction suggestions: %v %v", v.Suggested, v.Issues)
+	}
+	i.report = v
+	i.resolve(metadataRecord{}, true)
+	if i.Title != "Wrong Title" {
+		t.Fatalf("suggestion changed the active metadata before approval: %s", i.Title)
+	}
+}
+
+func TestExistingNFOUsesUnambiguousMetadataAlternative(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "Clip.mp4")
+	if err := os.WriteFile(path, []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Clip.nfo"), []byte("<movie><title>Wrong</title></movie>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	i := Item{path: path, mediaRoot: dir, FileTitle: "Clip"}
+	tags := metadataRecord{Name: "Embedded title"}
+	v, _ := inspect(i, tags)
+	if got := v.Suggested["title"]; got.Value != "Embedded title" || got.Confidence != "Medium" {
+		t.Fatalf("unexpected correction suggestion: %+v", got)
+	}
+}
+
+func TestExistingNFOCorrectionCanBePreviewed(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "Atlas.2022.1080p.mp4")
+	nfoPath := filepath.Join(dir, "Atlas.2022.1080p.nfo")
+	original := "<movie><title>Wrong Title</title><year>2018</year></movie>"
+	if err := os.WriteFile(path, []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(nfoPath, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	item := Item{ID: "film", path: path, mediaRoot: dir, FileTitle: "Atlas.2022.1080p"}
+	item.report, _ = inspect(item, metadataRecord{})
+	l := &Library{items: map[string]Item{item.ID: item}}
+	result, err := l.prepare(managerPatch{ID: item.ID, Revision: item.report.Revision, Changes: fields{"title": item.report.Suggested["title"].Value, "year": item.report.Suggested["year"].Value}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Created || result.Before["title"] != "Wrong Title" || result.After["title"] != "Atlas" || result.After["year"] != "2022" {
+		t.Fatalf("unexpected correction preview: %+v", result)
+	}
+	if raw, err := os.ReadFile(nfoPath); err != nil || string(raw) != original {
+		t.Fatalf("preview changed the NFO: %s (%v)", raw, err)
 	}
 }

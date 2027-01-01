@@ -16,7 +16,7 @@ const fmt=n=>n.toLocaleString();
 const path=v=>[v.Folder,v.File].filter(Boolean).join('/');
 const writable=()=>state.Write && state.Enabled;
 const plural=n=>n===1?'file':'files';
-for (const issue of ['Check NFO','Check shared NFO','Complex fields','Conflicting tags','Missing artwork',...['title','year','artist','album','track','showtitle','season','episode'].map(k=>'Missing '+k)]) {
+for (const issue of ['Check NFO','Check shared NFO','Complex fields','Conflicting tags','NFO mismatch','Missing artwork',...['title','year','artist','album','track','showtitle','season','episode'].map(k=>'Missing '+k)]) {
     $('filter').add(new Option(issue.replace('showtitle','series'),issue));
 }
 async function api(action,body={}) {
@@ -89,7 +89,7 @@ function render() {
         box.onchange=()=>{if(box.checked)selected.set(v.ID,v);else selected.delete(v.ID);selection();};
         info.append(node('b',v.Values.title||v.File),node('small',path(v)),node('small',kinds[v.Kind]+' · '+(v.Exists?'NFO present':'No title NFO')));
         const issues=v.Issues||[];
-        for (const label of issues.slice(0,2)) tags.append(node('span',label.replace('showtitle','series'),'tag'+(label.startsWith('Check')?' warn':'')));
+        for (const label of issues.slice(0,2)) tags.append(node('span',label.replace('showtitle','series'),'tag'+(label.startsWith('Check')||label==='NFO mismatch'?' warn':'')));
         if (issues.length>2) tags.append(node('span','+'+(issues.length-2),'tag'));
         if (!issues.length) tags.append(node('span','No issues','tag'));
         const edit=node('button',v.Problem?'View':'Edit','quiet');

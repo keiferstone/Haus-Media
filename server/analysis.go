@@ -18,6 +18,7 @@ type review struct {
 	Fields                                            []string
 	Values, Sources, Conflicts                        fields
 	Suggested                                         map[string]suggestion
+	alternatives                                      map[string]map[string]string
 	Issues, Locked                                    []string
 	tags                                              metadataRecord
 	fingerprint                                       string
@@ -64,12 +65,37 @@ func (v *review) issue(s string) {
 	}
 }
 
-func (v *review) infer(i Item) {
-	propose := func(k, val, confidence string) {
-		if val == "" || v.Values[k] != "" || slices.Contains(v.Locked, k) {
+func (v *review) suggest(key, value, confidence string) {
+	value = tidy(value, fieldLimit(key))
+	if value == "" || slices.Contains(v.Locked, key) {
+		return
+	}
+	if v.Values[key] != "" {
+		if v.Sources[key] != "NFO" || strings.EqualFold(v.Values[key], value) {
 			return
 		}
-		v.Suggested[k] = suggestion{tidy(val, 200), confidence}
+		v.issue("NFO mismatch")
+	}
+	if current, ok := v.Suggested[key]; ok && confidenceRank(current.Confidence) >= confidenceRank(confidence) {
+		return
+	}
+	v.Suggested[key] = suggestion{value, confidence}
+}
+
+func confidenceRank(confidence string) int {
+	if confidence == "High" {
+		return 2
+	}
+	return 1
+}
+
+func (v *review) infer(i Item) {
+	for key, candidates := range v.alternatives {
+		if len(candidates) == 1 {
+			for _, value := range candidates {
+				v.suggest(key, value, "Medium")
+			}
+		}
 	}
 	name := cleanName(releaseRE.ReplaceAllString(cleanName(i.FileTitle), ""))
 	folders := folderParts(i)
@@ -80,22 +106,22 @@ func (v *review) infer(i Item) {
 	if v.Kind == "song" {
 		if match := trackRE.FindStringSubmatch(name); match != nil {
 			n, _ := strconv.Atoi(match[1])
-			propose("track", strconv.Itoa(n), "High")
+			v.suggest("track", strconv.Itoa(n), "High")
 			name = cleanName(match[2])
 		}
 		if len(folders) >= 1 {
-			propose("album", cleanName(parent), "Medium")
+			v.suggest("album", cleanName(parent), "Medium")
 		}
 		if len(folders) >= 2 {
-			propose("artist", cleanName(folders[len(folders)-2]), "Medium")
+			v.suggest("artist", cleanName(folders[len(folders)-2]), "Medium")
 		}
 	} else if v.Kind == "episodedetails" {
 		if match := episodeRE.FindStringSubmatchIndex(name); match != nil {
 			for idx, k := range []string{"season", "episode"} {
 				n, _ := strconv.Atoi(name[match[2+idx*2]:match[3+idx*2]])
-				propose(k, strconv.Itoa(n), "High")
+				v.suggest(k, strconv.Itoa(n), "High")
 			}
-			propose("showtitle", cleanName(name[:match[0]]), "High")
+			v.suggest("showtitle", cleanName(name[:match[0]]), "High")
 			name = cleanName(name[match[1]:])
 		}
 		if seasonRE.MatchString(parent) {
@@ -104,19 +130,19 @@ func (v *review) infer(i Item) {
 				parent = folders[len(folders)-2]
 			}
 		}
-		if parent != "" && (i.mediaRoot != "" || parent != i.Category) && v.Suggested["showtitle"].Value == "" {
-			propose("showtitle", cleanName(parent), "Medium")
+		if parent != "" && (i.mediaRoot != "" || parent != i.Category) {
+			v.suggest("showtitle", cleanName(parent), "Medium")
 		}
 	} else {
 		if at := yearRE.FindAllStringIndex(name, -1); len(at) > 0 && at[len(at)-1][0] > 0 {
 			pos := at[len(at)-1]
-			propose("year", name[pos[0]:pos[1]], "High")
+			v.suggest("year", name[pos[0]:pos[1]], "High")
 			name = cleanName(name[:pos[0]] + " " + name[pos[1]:])
 		} else {
-			propose("year", yearRE.FindString(parent), "Medium")
+			v.suggest("year", yearRE.FindString(parent), "Medium")
 		}
 	}
-	propose("title", name, "Medium")
+	v.suggest("title", name, "Medium")
 	for _, k := range v.Fields {
 		if v.Values[k] == "" && !slices.Contains(v.Locked, k) && k != "genre" && k != "plot" && k != "director" {
 			v.issue("Missing " + k)
@@ -177,7 +203,7 @@ func fingerprint(i Item, kind string) string {
 func inspect(i Item, tags metadataRecord) (*review, *document) {
 	kind := kindOf(i)
 	v := &review{ID: i.ID, File: filepath.Base(i.path), Folder: i.Folder, Target: sidecarName(i), Kind: kind, Fields: keysFor(kind), tags: tags,
-		Values: fields{}, Sources: fields{}, Conflicts: fields{}, Suggested: map[string]suggestion{}, fingerprint: fingerprint(i, kind)}
+		Values: fields{}, Sources: fields{}, Conflicts: fields{}, Suggested: map[string]suggestion{}, alternatives: map[string]map[string]string{}, fingerprint: fingerprint(i, kind)}
 	var doc *document
 	dir, err := openMediaDir(i)
 	if err != nil {
@@ -220,7 +246,17 @@ func inspect(i Item, tags metadataRecord) (*review, *document) {
 				v.Values[k] = val
 				v.Sources[k] = source
 			} else if !strings.EqualFold(val, v.Values[k]) {
-				v.Conflicts[k] = source + " · " + val
+				conflict := source + " · " + val
+				if v.Conflicts[k] != "" {
+					v.Conflicts[k] += "; "
+				}
+				v.Conflicts[k] += conflict
+				if v.Sources[k] == "NFO" {
+					if v.alternatives[k] == nil {
+						v.alternatives[k] = map[string]string{}
+					}
+					v.alternatives[k][strings.ToLower(val)] = val
+				}
 			}
 		}
 	}
