@@ -3,6 +3,17 @@
 <p>Play your own movies, music and audiobooks on Android and Android TV. Run Haus Media on a computer on your home network to share your library and resume playback across devices.</p>
 <nav><a class="download" href="https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip">Download for Ubuntu ↓</a><a href="https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS">SHA-256 checksums</a><a href="https://play.google.com/store/apps/details?id=com.keiferstone.hausmedia">Get the app on Google Play</a></nav>
 <small>Includes x86-64 and ARM64 binaries · <a href="https://github.com/keiferstone/Haus-Media/releases/latest">Release notes</a></small>
+<h2>Upgrade an existing server</h2>
+<p>Check the release notes for compatibility and any version-specific steps. Download both files above to a new, empty directory, open a terminal there, and verify and extract the package:</p>
+<pre>sha256sum -c SHA256SUMS &amp;&amp;
+unzip haus-ubuntu.zip -d haus-server &amp;&amp;
+cd haus-server &amp;&amp;
+sha256sum -c SHA256SUMS</pre>
+<p>Stop if verification fails. For a systemd user service, inspect <code>systemctl --user cat haus-media</code> to find the executable, working directory and any <code>-state</code> path, then stop it with <code>systemctl --user stop haus-media</code>. If you run the server manually, stop it using your usual method.</p>
+<p>Back up the existing executable, progress file, its metadata directory and access file in a private location. With the default state file these are <code>progress.json</code>, <code>progress.json.metadata</code> and <code>progress.json.access.json</code>, when present. Keep your service configuration, media paths and state files unchanged. The following replaces the executable only if you used the default path from this guide; otherwise replace the path with your existing executable's location:</p>
+<pre>install -m 700 "haus-$(dpkg --print-architecture)" "$HOME/.local/share/haus-media/haus"</pre>
+<p>After a successful install, restart with <code>systemctl --user start haus-media</code> or your usual launch command. Check <code>systemctl --user status haus-media</code> if using systemd. Open the dashboard using the server's LAN IP and port, then sign in again.</p>
+<p>If upgrading from server 0.5.1, update the Android apps too. The old shared pairing key stops working: set up the dashboard and approve each device again. Existing library progress and local metadata remain on the server.</p>
 <h2>Install the server</h2><p>Save both files in a new, empty directory. Open a terminal there. These commands install support tools and prepare a private state directory.</p>
 <pre>sha256sum -c SHA256SUMS &amp;&amp;
 sudo apt install unzip ffmpeg &amp;&amp;
