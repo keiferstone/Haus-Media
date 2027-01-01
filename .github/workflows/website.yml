@@ -58,7 +58,42 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      attempt: ${{ steps.identity.outputs.attempt }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Record deployment attempt
+        id: identity
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  record-release:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Record website deployment as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEPLOYMENT_ATTEMPT: ${{ needs.deploy.outputs.attempt }}
+        run: |
+          : "${DEPLOYMENT_ATTEMPT:?Missing website deployment attempt}"
+          tag="website-${GITHUB_RUN_ID}-${DEPLOYMENT_ATTEMPT}"
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]] || {
+              echo "Existing tag $tag points to a different commit."; exit 1;
+            }
+            [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == false ]] || {
+              echo "Existing release $tag is a draft."; exit 1;
+            }
+            echo "Website deployment already recorded as $tag."
+            exit 0
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
+            --title "Website deployment $GITHUB_RUN_ID.$DEPLOYMENT_ATTEMPT" \
+            --notes "Website deployed from commit $GITHUB_SHA. [Visit the website](https://keiferstone.github.io/Haus-Media/)."

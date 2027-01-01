@@ -1,6 +1,6 @@
 # Publishing Haus Media with Fastlane
 
-The Google Play workflow uses manual dispatch on main and short-lived Google credentials. It does not update screenshots, store text, privacy URLs or app content declarations. Complete those in Play Console.
+The Android workflow runs credential-free checks on pull requests and pushes to main. Play uploads and promotions use manual dispatch on main and short-lived Google credentials. The workflow does not update screenshots, store text, privacy URLs or app content declarations. Complete those in Play Console.
 
 ## First upload
 
@@ -62,11 +62,11 @@ if ($LASTEXITCODE) { throw 'Password upload failed' }
 
 ## Running the workflow
 
-From Actions → Google Play → Run workflow choose main and a numeric version code. Run verify first. It checks the Fastlane lanes, builds an unsigned bundle and runs Android lint without Google or signing credentials. For local checks use Ruby 3.3, bundle install, bundle exec ruby fastlane/test_release.rb and bundle exec fastlane lanes.
+From Actions → Android → Run workflow choose main and a numeric version code. Run verify first. It checks the Fastlane lanes, builds an unsigned bundle and runs Android lint without Google or signing credentials. Pull requests and pushes affecting Android or deployment code run the same checks with a test version code. For local checks use Ruby 3.3, bundle install, bundle exec ruby fastlane/test_release.rb and bundle exec fastlane lanes.
 
-- **internal** builds, signs and uploads a new version. Use 8 or higher and never reuse a code already sent to Play. Change versionName in android/app/build.gradle.kts when the user-facing version changes. A one-day unsigned AAB artifact is visible in public workflow runs.
+- **internal** builds, signs and uploads a new version. Use 8 or higher and never reuse a code already sent to Play. Change versionName in android/app/build.gradle.kts when the user-facing version changes. A one-day unsigned AAB artifact is visible in public workflow runs. After submission, a separate job creates a notes-only `android-code-<version code>` prerelease at the build commit; it does not become the latest server release. A submission does not guarantee Play availability.
 - **production** takes the exact code of the sole completed internal release, including 7 if tested. Verify the run title, tested code and source commit before approving the pending deployment in GitHub. This submits a full production rollout subject to Play eligibility, review and managed publishing. It never rebuilds, signs or uploads another binary. It stops on a different active internal code or an unfinished production rollout. Do not edit releases in Play Console during the run.
 
-A failed or interrupted submission may already have reached Play. Check the track in Play Console before retrying. For signing key rotation update the pinned upload certificate SHA-256 in the workflow as well as the secrets.
+A failed or interrupted submission may already have reached Play. Check the track in Play Console before retrying. If submission succeeded but GitHub release recording failed, inspect the tag and release before rerunning the failed recording job. If manual recovery is needed, use the internal build's exact commit and version code, create a notes-only prerelease with `--latest=false`, and do not upload the bundle again. For signing key rotation update the pinned upload certificate SHA-256 in the workflow as well as the secrets.
 
 Production also checks the GitHub run review history for explicit approval by keiferstone on play-production. If a run fails, start a new dispatch for a fresh approval. Reruns cannot reuse previous approvals.

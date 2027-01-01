@@ -1,7 +1,18 @@
-name: Google Play
-run-name: Play ${{ inputs.track }} · version ${{ inputs.version_code }} · @${{ github.actor }}
+name: Android
+run-name: Android ${{ inputs.track || 'verify' }} · code ${{ inputs.version_code || '1' }} · @${{ github.actor }}
 
 on:
+  push:
+    branches: [main]
+    paths: &android_paths
+      - android/**
+      - fastlane/**
+      - Gemfile
+      - Gemfile.lock
+      - .github/workflows/google-play.yml
+  pull_request:
+    branches: [main]
+    paths: *android_paths
   workflow_dispatch:
     inputs:
       track:
@@ -19,19 +30,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: google-play
+  group: ${{ github.event_name == 'workflow_dispatch' && 'google-play' || format('android-ci-{0}', github.ref) }}
   cancel-in-progress: false
 
 env:
-  PLAY_VERSION_CODE: ${{ inputs.version_code }}
-  PLAY_TRACK: ${{ inputs.track }}
+  PLAY_VERSION_CODE: ${{ inputs.version_code || '1' }}
+  PLAY_TRACK: ${{ inputs.track || 'verify' }}
   FASTLANE_OPT_OUT: '1'
   FASTLANE_SKIP_UPDATE_CHECK: '1'
   BUNDLE_FROZEN: 'true'
 
 jobs:
   check:
-    if: github.ref == 'refs/heads/main' && github.repository_id == '1518496280'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -74,7 +84,7 @@ jobs:
 
   publish:
     needs: check
-    if: inputs.track == 'internal' || inputs.track == 'production'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_id == '1518496280' && (inputs.track == 'internal' || inputs.track == 'production')
     environment: play-${{ inputs.track }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -83,6 +93,17 @@ jobs:
       id-token: write
       actions: read
     steps:
+      - name: Check internal release tag is available
+        if: inputs.track == 'internal'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-code-$PLAY_VERSION_CODE"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "Tag $tag already exists; inspect the Play track and release before retrying."
+            exit 1
+          fi
       - name: Require an explicit owner review for this production run
         if: inputs.track == 'production'
         env:
@@ -138,3 +159,32 @@ jobs:
           create_credentials_file: true
       - name: Submit selected version through Fastlane
         run: bundle exec fastlane android "$PLAY_TRACK"
+
+  record-internal-release:
+    needs: publish
+    if: github.event_name == 'workflow_dispatch' && inputs.track == 'internal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Record internal submission as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="android-code-$PLAY_VERSION_CODE"
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]] || {
+              echo "Existing tag $tag points to a different commit."; exit 1;
+            }
+            [[ "$(gh release view "$tag" --json isDraft,isPrerelease --jq '.isDraft == false and .isPrerelease == true')" == true ]] || {
+              echo "Existing release $tag is not a published prerelease."; exit 1;
+            }
+            echo "Internal submission already recorded as $tag."
+            exit 0
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Android internal $PLAY_VERSION_CODE" \
+            --notes "Version code $PLAY_VERSION_CODE was submitted to internal testing from commit $GITHUB_SHA. Availability depends on Google Play. [View the app](https://play.google.com/store/apps/details?id=com.keiferstone.hausmedia)."

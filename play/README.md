@@ -20,7 +20,7 @@ The Windows helper uses the current user's protected ~/.haus-media-signing/uploa
 
 ## Website and Ubuntu releases
 
-Edit the site in `main`. The [Website workflow](https://github.com/keiferstone/Haus-Media/actions/workflows/pages.yml) checks pull requests and deploys site changes automatically after they reach `main`. To redeploy, run **Website → Run workflow** on **main**. In repository settings, keep Pages set to **GitHub Actions** and the **github-pages** environment restricted to the **main** branch.
+The [Website workflow](https://github.com/keiferstone/Haus-Media/actions/workflows/pages.yml) checks pull requests and deploys site changes automatically after they reach `main`. Each successful deployment is recorded as a `website-<run ID>-<attempt>` GitHub release. To redeploy, run **Website → Run workflow** on **main**. In repository settings, keep GitHub Pages set to **GitHub Actions** and the existing **github-pages** environment restricted to the **main** branch.
 
 - Edit the Ubuntu setup guide in `play/index.html` and the shared header, footer and styles in `play/layout.html`. The icon comes from `play/artwork/512.png`.
 - Edit `android/app/src/main/assets/privacy.txt` for both Android and the public policy. Keep the title and effective date together. Separate paragraphs with blank lines and put each section heading immediately above its first paragraph. Website changes go live on deployment. Installed apps receive text changes with their next app update.
@@ -32,12 +32,14 @@ Edit the site in `main`. The [Website workflow](https://github.com/keiferstone/H
 1. Merge the intended server changes into main. Update the compatibility notes in README.md and play/index.html when needed. Check the public setup guide and privacy policy for outdated dashboard labels.
 2. Open [Actions → Ubuntu server](https://github.com/keiferstone/Haus-Media/actions/workflows/server-release.yml) and choose **Run workflow** on **main**. Leave **verify** selected for a dry run. Server changes in pull requests and pushes to main also trigger verification.
 3. To publish, select **publish**, enter a new server version such as `1.1.2` without a prefix, and supply a release summary with upgrade instructions. The version must be higher than the latest release. Let the workflow create the tag.
-4. Check the run summary and [latest release](https://github.com/keiferstone/Haus-Media/releases/latest). Confirm the public setup guide still matches the release. Android and server versions can differ.
+4. Check the **server-production** deployment, run summary and [latest release](https://github.com/keiferstone/Haus-Media/releases/latest). Confirm the public setup guide still matches the release. Android and server versions can differ.
 
 Verification runs Go module checks, vet, race-enabled tests, dashboard syntax checks and govulncheck on the source and both Linux binaries. It checks the ZIP inventory and both checksum manifests. The tested ZIP and checksum are available as a workflow artifact for seven days.
 
-Only the manual publish job can write releases. It checks the tested ZIP digest and the current main commit, then publishes `server-vX.Y.Z` with `haus-ubuntu.zip` and `SHA256SUMS` using GitHub’s built-in token. It downloads both public files through the same latest-release links used by the site and compares their bytes. This does not install the server on Ubuntu or publish an Android app.
+The server publish job records a **server-production** GitHub deployment. Before the first publication, create that environment in repository settings, restrict it to the **main** branch and configure any required reviewers. The workflow also restricts publication to a manual dispatch from `main`. It checks the tested ZIP digest and the current main commit, then publishes `server-vX.Y.Z` with `haus-ubuntu.zip` and `SHA256SUMS`. It downloads both public files through the same latest-release links used by the site and compares their bytes. This does not install the server on Ubuntu or publish an Android app.
 
-If main moves, run the workflow again from the new tip. If publication or the public download check fails, inspect the tag, draft and published assets before retrying. A release may already be live. Keep Android-only releases out of GitHub’s latest slot while the site uses these URLs.
+If main moves, run the workflow again from the new tip. If publication or the public download check fails, inspect the tag, draft and published assets before retrying. A release may already be live. Website and Android releases explicitly do not become the latest release, which remains reserved for the server downloads.
+
+Website deployment and release recording are separate jobs. If recording fails, the website may already be live; inspect the deployment, tag and release before rerunning the failed job. A rerun for the same deployment accepts its existing published release only when the tag points to the deployed commit.
 
 See [Fastlane deployment setup](FASTLANE.md) for GitHub Actions, Google Cloud federation and manual production approval.
