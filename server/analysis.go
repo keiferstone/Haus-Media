@@ -72,18 +72,21 @@ func (v *review) infer(i Item) {
 		v.Suggested[k] = suggestion{tidy(val, 200), confidence}
 	}
 	name := cleanName(releaseRE.ReplaceAllString(cleanName(i.FileTitle), ""))
-	folders := strings.Split(i.Folder, "/")
-	parent := folders[len(folders)-1]
+	folders := folderParts(i)
+	parent := ""
+	if len(folders) > 0 {
+		parent = folders[len(folders)-1]
+	}
 	if v.Kind == "song" {
 		if match := trackRE.FindStringSubmatch(name); match != nil {
 			n, _ := strconv.Atoi(match[1])
 			propose("track", strconv.Itoa(n), "High")
 			name = cleanName(match[2])
 		}
-		if len(folders) >= 2 {
+		if len(folders) >= 1 {
 			propose("album", cleanName(parent), "Medium")
 		}
-		if len(folders) >= 3 {
+		if len(folders) >= 2 {
 			propose("artist", cleanName(folders[len(folders)-2]), "Medium")
 		}
 	} else if v.Kind == "episodedetails" {
@@ -95,10 +98,13 @@ func (v *review) infer(i Item) {
 			propose("showtitle", cleanName(name[:match[0]]), "High")
 			name = cleanName(name[match[1]:])
 		}
-		if seasonRE.MatchString(parent) && len(folders) > 1 {
-			parent = folders[len(folders)-2]
+		if seasonRE.MatchString(parent) {
+			parent = ""
+			if len(folders) > 1 {
+				parent = folders[len(folders)-2]
+			}
 		}
-		if parent != i.Category && v.Suggested["showtitle"].Value == "" {
+		if parent != "" && (i.mediaRoot != "" || parent != i.Category) && v.Suggested["showtitle"].Value == "" {
 			propose("showtitle", cleanName(parent), "Medium")
 		}
 	} else {
@@ -129,6 +135,19 @@ func (v *review) infer(i Item) {
 		v.issue("Check NFO")
 		clear(v.Suggested)
 	}
+}
+
+func folderParts(i Item) []string {
+	folder := i.Folder
+	if i.mediaRoot != "" {
+		if relative, err := filepath.Rel(i.mediaRoot, filepath.Dir(i.path)); err == nil {
+			folder = filepath.ToSlash(relative)
+		}
+	}
+	if folder == "" || folder == "." {
+		return nil
+	}
+	return strings.Split(folder, "/")
 }
 
 func sharedFiles(i Item, kind string) []string {

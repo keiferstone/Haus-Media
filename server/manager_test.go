@@ -285,6 +285,45 @@ func TestManagerSeasonFolder(t *testing.T) {
 	}
 }
 
+func TestManagerSingleRootFolderSuggestions(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		filepath.Join("Band", "Album", "01 - Dawn.flac"):        "audio",
+		filepath.Join("Ridge", "Season 02", "S02E03.Pilot.mkv"): "video",
+	}
+	for name, content := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := &Library{}
+	if err := l.scan([]string{root}); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range l.items {
+		review, _ := inspect(item, record{})
+		switch item.Format {
+		case "flac":
+			if review.Suggested["artist"].Value != "Band" || review.Suggested["album"].Value != "Album" {
+				t.Fatalf("audio folder suggestions: %v", review.Suggested)
+			}
+		case "mkv":
+			if review.Suggested["showtitle"].Value != "Ridge" {
+				t.Fatalf("episode folder suggestions: %v", review.Suggested)
+			}
+		default:
+			t.Fatalf("unexpected media format: %s", item.Format)
+		}
+	}
+}
+
 func TestManagerChecksSameSizeChanges(t *testing.T) {
 	m := fixture(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
