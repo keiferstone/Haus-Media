@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/mdns"
-	"github.com/miekg/dns"
 )
 
 func serverName(port int) string {
@@ -26,21 +25,6 @@ func serverName(port int) string {
 		host = host[:40]
 	}
 	return fmt.Sprintf("Haus-%s-%d", host, port)
-}
-
-// Give Android a unique SRV target even on networks with multiple servers.
-// The short dashboard alias is intended for a single-server home.
-type serviceZone struct{ *mdns.MDNSService }
-
-func (z serviceZone) Records(q dns.Question) []dns.RR {
-	if strings.EqualFold(q.Name, "haus.local.") && (q.Qtype == dns.TypeA || q.Qtype == dns.TypeANY) {
-		records := z.MDNSService.Records(dns.Question{Name: z.HostName, Qtype: dns.TypeA, Qclass: dns.ClassINET})
-		for _, record := range records {
-			record.Header().Name = q.Name
-		}
-		return records
-	}
-	return z.MDNSService.Records(q)
 }
 
 func advertise(addr *net.TCPAddr, name string) (*mdns.Server, error) {
@@ -72,7 +56,7 @@ func advertise(addr *net.TCPAddr, name string) (*mdns.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := &mdns.Config{Zone: serviceZone{zone}}
+	cfg := &mdns.Config{Zone: zone}
 	if len(lans) == 1 {
 		cfg.Iface = &lans[0]
 	}

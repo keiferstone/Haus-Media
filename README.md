@@ -24,7 +24,7 @@ install -d -m 700 "$HOME/.local/share/haus-media"
 
 ### Set up the dashboard
 
-1. Wait for the scan and visit [haus.local:8098](http://haus.local:8098) on the same trusted network. If your browser cannot resolve local names, open the server’s LAN IP and port instead. For multiple servers, use their individual addresses.
+1. Wait for the scan and open the server's LAN IP and port in a browser on the same trusted network, for example `http://192.168.1.20:8098`. For multiple servers, use their individual addresses.
 2. **Set the administrator password immediately.** The first browser on the local subnet to finish setup controls this server. Use a unique password of at least 12 characters. Restrict access to trusted devices during setup. Administrator sessions last up to 30 days and end on sign-out or restart.
 3. Open Haus Media on a phone or Android TV and choose the discovered server. In the dashboard, match the device name and address to the request, then select **Approve**. The app opens automatically. Pending requests expire after five minutes. Device names are self-reported.
 
@@ -222,7 +222,7 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 
 Run `go test -count=1 ./server` and `go vet ./server` before committing server changes. For Android changes, build the APK and repeat the phone-to-TV test above. Check touch targets, remote focus, the search field and Cast discovery.
 
-The server advertises `_hausmedia._tcp.local.` and answers `haus.local` queries using mDNS. Android posts a model name and a random per-installation credential to `/connect` and polls for approval. The routes below use `/device/{credential}/`. Treat complete URLs as secrets.
+The server advertises `_hausmedia._tcp.local.` using mDNS. Android posts a model name and a random per-installation credential to `/connect` and polls for approval. The routes below use `/device/{credential}/`. Treat complete URLs as secrets.
 
 | Request | Result |
 | --- | --- |

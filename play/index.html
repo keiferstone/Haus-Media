@@ -1,12 +1,8 @@
 <p class="eyebrow">UBUNTU SERVER</p>
 <h1>Your library at home</h1>
 <p>Play your own movies, music and audiobooks on Android and Android TV. Run Haus Media on a computer on your home network to share your library and resume playback across devices.</p>
-<p><strong>Server v1.1.1 works with Haus Media v1.1.0 on every phone and TV.</strong> If your devices still use the v1.0 app, wait to upgrade the server until you can update them. Older apps cannot connect to this release.</p>
-<nav><a class="download" href="https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip">Download for Ubuntu ↓</a><a href="https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS">SHA-256 checksums</a></nav>
+<nav><a class="download" href="https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip">Download for Ubuntu ↓</a><a href="https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS">SHA-256 checksums</a><a href="https://play.google.com/store/apps/details?id=com.keiferstone.hausmedia">Get the app on Google Play</a></nav>
 <small>Includes x86-64 and ARM64 binaries · <a href="https://github.com/keiferstone/Haus-Media/releases/latest">Release notes</a></small>
-<h2>Upgrading an existing server</h2>
-<p>If you already use server v1.1.0, keep your current apps and device approvals. If you use v0.5.1, update the Android apps first. Stop the server and back up its installation directory, including progress, metadata and access files. With a systemd user service, run <code>systemctl --user stop haus-media</code>. Verify both checksums as described below, then replace only the executable for your architecture. Keep your existing service configuration and media paths.</p>
-<p>Restart with <code>systemctl --user start haus-media</code> or your usual launch command. Reload any open dashboard tabs and sign in again. If you are upgrading from v0.5.1, the shared pairing key stops working. Set up the dashboard immediately and approve each device. Your library and progress stay on the server.</p>
 <h2>Install the server</h2><p>Save both files in a new, empty directory. Open a terminal there. These commands install support tools and prepare a private state directory.</p>
 <pre>sha256sum -c SHA256SUMS &amp;&amp;
 sudo apt install unzip ffmpeg &amp;&amp;
@@ -20,7 +16,7 @@ hostname -I</pre>
 <pre>cd "$HOME/.local/share/haus-media" &amp;&amp;
 ./haus -listen 192.168.1.20:8098 "/srv/media"</pre>
 <h2>Set up the dashboard</h2>
-<p>Leave the server running and open <a href="http://haus.local:8098">haus.local:8098</a> on the same trusted home network. If the name does not resolve, use the server’s LAN IP with port 8098. Create a unique administrator password of at least 12 characters right away. The first person to complete setup controls the server.</p>
+<p>Leave the server running and open its LAN IP address with port 8098 in a browser on the same trusted home network, for example <code>http://192.168.1.20:8098</code>. Create a unique administrator password of at least 12 characters right away. The first person to complete setup controls the server.</p>
 <h2>Connect your devices</h2>
 <p>Choose the server in Haus Media on your phone or TV. In the dashboard check the device name and address, then select <strong>Approve</strong> within five minutes. You can revoke access later. Allow local multicast on UDP 5353 for discovery.</p>
 <p><strong>Approve device</strong> is the default. Choose <strong>Allow all LAN devices</strong> only if everyone on your local network should have access to your media, progress and library settings. The dashboard still requires a password. Switch back to block new guest requests.</p>
@@ -32,4 +28,4 @@ hostname -I</pre>
 install -m 600 haus-media.service.example ~/.config/systemd/user/haus-media.service &amp;&amp;
 systemctl --user daemon-reload &amp;&amp;
 systemctl --user enable --now haus-media</pre>
-<p>By default the service follows your login session. Stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and progress.json.access.json private. Back them up before updating. Online matching is optional under Settings → Library metadata.</p>
+<p>By default the service follows your login session. Stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and progress.json.access.json private and back them up. Online matching is optional under Settings → Library metadata.</p>

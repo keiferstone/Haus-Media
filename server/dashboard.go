@@ -25,7 +25,7 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	if host != "haus.local" && host != "localhost" && !net.ParseIP(host).Equal(local.IP) {
+	if host != "localhost" && !net.ParseIP(host).Equal(local.IP) {
 		w.WriteHeader(403)
 		return
 	}

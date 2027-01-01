@@ -26,4 +26,4 @@ Support
 appsbykeif@gmail.com
 
 Release notes for en-US
-Find your server automatically and approve phones and TVs from the dashboard at haus.local:8098. Manage individual devices or choose Allow all LAN devices for trusted networks. Update both the server and app to v1.1.0 and reconnect each device.
+Find your server automatically and approve phones and TVs from the dashboard at your server's LAN IP address and port 8098. Manage individual devices or choose Allow all LAN devices for trusted networks. Update both the server and app to v1.1.0 and reconnect each device.

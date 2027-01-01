@@ -26,13 +26,13 @@ func TestDeviceAccess(t *testing.T) {
 	call := func(method, path string, body any, want int) string {
 		t.Helper()
 		data, _ := json.Marshal(body)
-		r := httptest.NewRequest(method, "http://haus.local:8098"+path, bytes.NewReader(data))
+		r := httptest.NewRequest(method, "http://127.0.0.1:8098"+path, bytes.NewReader(data))
 		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8098}))
 		r.RemoteAddr = remote
 		r.Header.Set("Content-Type", "application/json")
 		if strings.HasPrefix(path, "/admin/") {
 			r.Header.Set("X-Haus", "dashboard")
-			r.Header.Set("Origin", "http://haus.local:8098")
+			r.Header.Set("Origin", "http://127.0.0.1:8098")
 			if cookie != nil {
 				r.AddCookie(cookie)
 			}
@@ -140,7 +140,7 @@ func TestDashboardGuards(t *testing.T) {
 	}
 	h := a.handler(&Library{}, "test")
 	for _, origin := range []string{"", "http://other.local"} {
-		r := httptest.NewRequest("POST", "http://haus.local/admin/setup", strings.NewReader("{}"))
+		r := httptest.NewRequest("POST", "http://127.0.0.1/admin/setup", strings.NewReader("{}"))
 		r.RemoteAddr = "127.0.0.1:5000"
 		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}))
 		r.Header.Set("Content-Type", "application/json")
@@ -172,5 +172,33 @@ func TestDashboardGuards(t *testing.T) {
 	if s, err := advertise(&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8098}, "Test"); err == nil {
 		s.Shutdown()
 		t.Fatal("loopback advertised")
+	}
+}
+
+func TestDashboardHostGuard(t *testing.T) {
+	a, err := loadAccess(filepath.Join(t.TempDir(), "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := a.handler(&Library{}, "test")
+	for _, tt := range []struct {
+		host string
+		want int
+	}{
+		{"127.0.0.1:8098", http.StatusOK},
+		{"localhost:8098", http.StatusOK},
+		{"haus.local:8098", http.StatusForbidden},
+		{"192.168.1.20:8098", http.StatusForbidden},
+	} {
+		t.Run(tt.host, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "http://"+tt.host+"/", nil)
+			r.RemoteAddr = "127.0.0.1:5000"
+			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8098}))
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != tt.want {
+				t.Fatalf("got %d, want %d", w.Code, tt.want)
+			}
+		})
 	}
 }
