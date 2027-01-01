@@ -4,10 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryTest {
-    private val song = Title("1", "Red", "Music", artist = "Juniper", album = "Routes", year = "2017",
-        genre = "Folk", audio = true, position = 10000, updated = 11)
-    private val movie = Title("2", "Blue", "Movies", folder = "Season 2", fileTitle = "untagged",
-        position = 8000, updated = 20)
+    private val song =
+        Title(
+            "1",
+            "Red",
+            "Music",
+            artist = "Juniper",
+            album = "Routes",
+            year = "2017",
+            genre = "Folk",
+            audio = true,
+            position = 10000,
+            updated = 11,
+        )
+    private val movie =
+        Title(
+            "2",
+            "Blue",
+            "Movies",
+            folder = "Season 2",
+            fileTitle = "untagged",
+            position = 8000,
+            updated = 20,
+        )
     private val items = listOf(song, movie, Title("3", "Green", "Music", updated = 99))
 
     @Test fun recentUsesLatestUnfinishedBookmark() {

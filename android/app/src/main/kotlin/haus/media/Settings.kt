@@ -2,35 +2,43 @@ package haus.media
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.*
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.Role
-import org.json.JSONObject
+import androidx.compose.ui.unit.*
 import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
 
 @Composable
-internal fun Settings(model: HausModel, back: () -> Unit, navigate: (String) -> Unit) {
+internal fun Settings(
+    model: HausModel,
+    back: () -> Unit,
+    navigate: (String) -> Unit,
+) {
     var forget by remember { mutableStateOf(false) }
     Page(if (model.sample) "Sample library" else "Settings", back) {
         if (model.sample) {
-            Label("These silent animations and their bookmarks stay on this device. Connect your own server to sync playback and manage metadata.", color = Muted)
+            Label(
+                "These silent animations and their bookmarks stay on this device. Connect your own server to sync playback and manage metadata.",
+                color = Muted,
+            )
             Action("Exit sample", Modifier.fillMaxWidth()) { model.switchLibrary("") }
         } else {
             Section("Library")
             Action("Library metadata", Modifier.fillMaxWidth()) { navigate("metadata") }
-            Action("Refresh library", Modifier.fillMaxWidth()) { model.refresh(); back() }
+            Action("Refresh library", Modifier.fillMaxWidth()) {
+                model.refresh()
+                back()
+            }
             Section("Server")
             Label(model.base.substringBefore("/device/"), color = Muted)
             Action("Server connection", Modifier.fillMaxWidth()) { navigate("connect") }
@@ -39,9 +47,15 @@ internal fun Settings(model: HausModel, back: () -> Unit, navigate: (String) -> 
         Section("About")
         Action("Privacy policy", Modifier.fillMaxWidth()) { navigate("privacy") }
     }
-    if (forget) Confirm("Forget server?",
-        "Remove the saved address and device credential from this device. Shared progress stays on your server.",
-        "Forget", { forget = false }, { model.switchLibrary("") })
+    if (forget) {
+        Confirm(
+            "Forget server?",
+            "Remove the saved address and device credential from this device. Shared progress stays on your server.",
+            "Forget",
+            { forget = false },
+            { model.switchLibrary("") },
+        )
+    }
 }
 
 @Composable
@@ -53,31 +67,51 @@ private fun Note(text: String) {
 }
 
 @Composable
-private fun Option(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
+private fun Option(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    change: (Boolean) -> Unit,
+) {
     val tv = IsTV.current
     var focused by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-        .background(if (focused) Slate else Panel)
-        .border(2.dp, if (focused) Ice else Color.Transparent, RoundedCornerShape(14.dp))
-        .onFocusChanged { focused = it.isFocused }
-        .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = change)
-        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (focused) Slate else Panel)
+            .border(2.dp, if (focused) Ice else Color.Transparent, RoundedCornerShape(14.dp))
+            .onFocusChanged { focused = it.isFocused }
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = change)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Label(label, Modifier.weight(1f).padding(end = 12.dp), if (enabled) Cloud else Muted)
-        if (tv) androidx.tv.material3.Switch(checked, null, enabled = enabled)
-        else Switch(checked, null, enabled = enabled)
+        if (tv) {
+            androidx.tv.material3.Switch(checked, null, enabled = enabled)
+        } else {
+            Switch(checked, null, enabled = enabled)
+        }
     }
 }
 
 @Composable
-internal fun MetadataSettings(model: HausModel, back: () -> Unit) {
+internal fun MetadataSettings(
+    model: HausModel,
+    back: () -> Unit,
+) {
     val base = model.base
     var settings by remember { mutableStateOf<JSONObject?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(base) {
-        try { settings = model.library.settings(base) }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        try {
+            settings = model.library.settings(base)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
     }
     Page("Library metadata", back) {
         val data = settings
@@ -85,14 +119,16 @@ internal fun MetadataSettings(model: HausModel, back: () -> Unit) {
             Note(if (failed) "Metadata settings unavailable. Check the server version and connection." else "Loading settings…")
             return@Page
         }
-        val options = remember(data) {
-            mutableStateMapOf<String, Boolean>().apply {
-                for (field in listOf("Embedded","LocalArt","Frames","Online","Downloads","Automatic")) {
-                    put(field, data.optBoolean(field))
+        val options =
+            remember(data) {
+                mutableStateMapOf<String, Boolean>().apply {
+                    for (field in listOf("Embedded", "LocalArt", "Frames", "Online", "Downloads", "Automatic")) {
+                        put(field, data.optBoolean(field))
+                    }
                 }
             }
-        }
         var clear by remember { mutableStateOf(false) }
+
         fun save(flag: String? = null) {
             val body = JSONObject(data.toString())
             options.forEach { (key, value) -> body.put(key, value) }
@@ -107,7 +143,9 @@ internal fun MetadataSettings(model: HausModel, back: () -> Unit) {
         Option("Use local and embedded artwork", options.getValue("LocalArt")) { options["LocalArt"] = it }
         Option("Generate video thumbnails", options.getValue("Frames")) { options["Frames"] = it }
         Section("Online providers")
-        Note("Lookups send titles, years, artists, albums or series names to external providers. Names may come from files and folders. Media files and playback history stay on your network.")
+        Note(
+            "Lookups send titles, years, artists, albums or series names to external providers. Names may come from files and folders. Media files and playback history stay on your network.",
+        )
         val online = options.getValue("Online")
         Option("Allow online lookups", online) {
             options["Online"] = it
@@ -118,7 +156,9 @@ internal fun MetadataSettings(model: HausModel, back: () -> Unit) {
         }
         Option("Download missing artwork", options.getValue("Downloads"), online) { options["Downloads"] = it }
         Option("Automatically match music and video", options.getValue("Automatic"), online) { options["Automatic"] = it }
-        Note("With automatic matching off, hold a title to request a lookup. Books are always manual. Turning off lookups clears online results and rebuilds local metadata.")
+        Note(
+            "With automatic matching off, hold a title to request a lookup. Books are always manual. Turning off lookups clears online results and rebuilds local metadata.",
+        )
         if (!data.optBoolean("TMDB")) Note("Movies and TV require a TMDB read token on the server.")
         Action("Save", Modifier.fillMaxWidth(), primary = true) { save() }
         Action("Refresh metadata and artwork", Modifier.fillMaxWidth()) { save("Refresh") }
@@ -127,14 +167,27 @@ internal fun MetadataSettings(model: HausModel, back: () -> Unit) {
         Note("MusicBrainz · Cover Art Archive · Open Library")
         Image(painterResource(R.drawable.tmdb), "TMDB", Modifier.width(110.dp))
         Note("This product uses the TMDB API but is not endorsed or certified by TMDB.")
-        if (clear) Confirm("Clear metadata and artwork?",
-            "This turns off online lookups and rebuilds local results. Media and playback progress are preserved.",
-            "Clear", { clear = false }, { clear = false; save("Clear") })
+        if (clear) {
+            Confirm(
+                "Clear metadata and artwork?",
+                "This turns off online lookups and rebuilds local results. Media and playback progress are preserved.",
+                "Clear",
+                { clear = false },
+                {
+                    clear = false
+                    save("Clear")
+                },
+            )
+        }
     }
 }
 
 @Composable
-internal fun Details(model: HausModel, title: Title, back: () -> Unit) {
+internal fun Details(
+    model: HausModel,
+    title: Title,
+    back: () -> Unit,
+) {
     var matching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     Page(title.name, back) {
@@ -156,7 +209,12 @@ internal fun Details(model: HausModel, title: Title, back: () -> Unit) {
             }
             Note("Local only removes the online match and skips automatic matching for this file.")
             Action("Local only", Modifier.fillMaxWidth()) {
-                model.update("lookup/" + title.id, JSONObject().put("LocalOnly", true), "Restoring local details. Refresh in a moment.", back)
+                model.update(
+                    "lookup/" + title.id,
+                    JSONObject().put("LocalOnly", true),
+                    "Restoring local details. Refresh in a moment.",
+                    back,
+                )
             }
         }
         Action("Close", onClick = back)

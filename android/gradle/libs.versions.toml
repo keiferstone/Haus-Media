@@ -10,6 +10,7 @@ coroutines = "1.10.2"
 libvlc = "3.7.8"
 junit = "4.13.2"
 runner = "1.7.0"
+ktlintGradle = "15.0.1"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -32,3 +33,4 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "runner"
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }

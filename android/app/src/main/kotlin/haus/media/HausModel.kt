@@ -15,18 +15,30 @@ internal data class Catalog(
     val titles: List<Title> = emptyList(),
     val filters: List<String> = listOf("All", "Recent"),
     val loading: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
 )
 
-internal class HausModel(app: Application) : AndroidViewModel(app) {
+internal class HausModel(
+    app: Application,
+) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("haus", 0)
     val library = Library(app)
     val cast = Outputs(app)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val privacy = app.assets.open("privacy.txt").bufferedReader().use { it.readText() }
+    val privacy =
+        app.assets
+            .open("privacy.txt")
+            .bufferedReader()
+            .use { it.readText() }
     private val catalog = MutableStateFlow(Catalog())
     val state = catalog.asStateFlow()
-    var base by mutableStateOf(prefs.getString("base", "").orEmpty().takeIf { "/device/" in it }.orEmpty())
+    var base by mutableStateOf(
+        prefs
+            .getString("base", "")
+            .orEmpty()
+            .takeIf { "/device/" in it }
+            .orEmpty(),
+    )
         private set
     val sample get() = base == SAMPLE
     var query by mutableStateOf("")
@@ -39,10 +51,18 @@ internal class HausModel(app: Application) : AndroidViewModel(app) {
     private var active = false
 
     init {
-        if (base.isEmpty()) prefs.edit().remove("base").remove("host").apply()
+        if (base.isEmpty()) {
+            prefs
+                .edit()
+                .remove("base")
+                .remove("host")
+                .apply()
+        }
     }
 
-    fun notifyUser(message: String) { messages.tryEmit(message) }
+    fun notifyUser(message: String) {
+        messages.tryEmit(message)
+    }
 
     fun resume() {
         active = true
@@ -68,17 +88,26 @@ internal class HausModel(app: Application) : AndroidViewModel(app) {
         }
         base = endpoint
         if (!sample) {
-            if (base.isEmpty()) prefs.edit().clear().apply()
-            else prefs.edit().putString("base", base).apply()
+            if (base.isEmpty()) {
+                prefs.edit().clear().apply()
+            } else {
+                prefs.edit().putString("base", base).apply()
+            }
         }
         refresh()
     }
 
-    suspend fun requestAccess(address: String, tv: Boolean, status: (String) -> Unit) {
+    suspend fun requestAccess(
+        address: String,
+        tv: Boolean,
+        status: (String) -> Unit,
+    ) {
         val root = "http://$address/"
         if (base.startsWith(root + "device/")) return
-        val token = ByteArray(32).also { SecureRandom().nextBytes(it) }
-            .joinToString("") { "%02x".format(it) }
+        val token =
+            ByteArray(32)
+                .also { SecureRandom().nextBytes(it) }
+                .joinToString("") { "%02x".format(it) }
         val name = Build.MODEL + if (tv) " (TV)" else " (phone)"
         val until = SystemClock.elapsedRealtime() + 300000
         var accepted = false
@@ -92,7 +121,10 @@ internal class HausModel(app: Application) : AndroidViewModel(app) {
                         return
                     }
                     "pending", "setup" -> status(result)
-                    else -> { status("denied"); return }
+                    else -> {
+                        status("denied")
+                        return
+                    }
                 }
                 delay(2500)
             }
@@ -102,8 +134,10 @@ internal class HausModel(app: Application) : AndroidViewModel(app) {
         } catch (_: Exception) {
             status("error")
         } finally {
-            if (!accepted) viewModelScope.launch {
-                runCatching { library.connect(root, name, token, cancel = true) }
+            if (!accepted) {
+                viewModelScope.launch {
+                    runCatching { library.connect(root, name, token, cancel = true) }
+                }
             }
         }
     }
@@ -113,32 +147,38 @@ internal class HausModel(app: Application) : AndroidViewModel(app) {
         loading?.cancel()
         val endpoint = base
         catalog.update { it.copy(loading = true, error = null) }
-        loading = viewModelScope.launch {
-            try {
-                if (id == null) {
-                    val titles = library.list(endpoint)
-                    val categories = titles.map { it.category }.filter { it.isNotBlank() }.toSortedSet(String.CASE_INSENSITIVE_ORDER)
-                    val filters = (listOf("All", "Recent") + categories).distinct()
-                    if (filter !in filters) filter = "All"
-                    catalog.value = Catalog(titles, filters)
-                } else {
-                    val (title, uri) = library.open(endpoint, id)
-                    catalog.update { it.copy(loading = false) }
-                    resumeId = id
-                    player = Playback(this@HausModel, title, uri, endpoint)
+        loading =
+            viewModelScope.launch {
+                try {
+                    if (id == null) {
+                        val titles = library.list(endpoint)
+                        val categories = titles.map { it.category }.filter { it.isNotBlank() }.toSortedSet(String.CASE_INSENSITIVE_ORDER)
+                        val filters = (listOf("All", "Recent") + categories).distinct()
+                        if (filter !in filters) filter = "All"
+                        catalog.value = Catalog(titles, filters)
+                    } else {
+                        val (title, uri) = library.open(endpoint, id)
+                        catalog.update { it.copy(loading = false) }
+                        resumeId = id
+                        player = Playback(this@HausModel, title, uri, endpoint)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: AccessEnded) {
+                    switchLibrary("")
+                    notifyUser("Device access ended. Choose your server to reconnect.")
+                } catch (_: Exception) {
+                    catalog.update { it.copy(loading = false, error = "Unable to open media. Check your connection and refresh.") }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: AccessEnded) {
-                switchLibrary("")
-                notifyUser("Device access ended. Choose your server to reconnect.")
-            } catch (_: Exception) {
-                catalog.update { it.copy(loading = false, error = "Unable to open media. Check your connection and refresh.") }
             }
-        }
     }
 
-    fun update(route: String, data: JSONObject, message: String, done: () -> Unit) {
+    fun update(
+        route: String,
+        data: JSONObject,
+        message: String,
+        done: () -> Unit,
+    ) {
         val endpoint = base
         viewModelScope.launch {
             try {
@@ -164,7 +204,9 @@ internal class HausModel(app: Application) : AndroidViewModel(app) {
         val current = player
         if (current == null) {
             notifyUser(if (item == null) "Playing on this phone" else "Next title will play on ${item.displayName}")
-        } else closePlayer(current.title.id)
+        } else {
+            closePlayer(current.title.id)
+        }
     }
 
     fun closePlayer(reopen: String? = null) {

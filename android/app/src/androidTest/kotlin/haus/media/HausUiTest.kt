@@ -3,9 +3,9 @@ package haus.media
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import org.junit.Rule
 import org.junit.Test
@@ -15,12 +15,13 @@ class HausUiTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
     private fun library(tv: Boolean): HausModel {
-        val model = ui.runOnIdle {
-            ViewModelProvider(ui.activity)[HausModel::class.java].apply {
-                switchLibrary(SAMPLE)
-                resume()
+        val model =
+            ui.runOnIdle {
+                ViewModelProvider(ui.activity)[HausModel::class.java].apply {
+                    switchLibrary(SAMPLE)
+                    resume()
+                }
             }
-        }
         ui.setContent { HausTheme(tv) { HausApp(model) } }
         ui.waitUntil(15000) { ui.onAllNodesWithText("6 titles").fetchSemanticsNodes().isNotEmpty() }
         return model
@@ -32,12 +33,16 @@ class HausUiTest {
         val tv = androidx.compose.runtime.mutableStateOf(false)
         ui.setContent {
             HausTheme(tv.value) {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(300.dp)) {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier
+                        .width(300.dp),
+                ) {
                     FilterStrip(filters, selected.value) { selected.value = it }
                 }
             }
         }
         val row = ui.onNode(hasScrollToIndexAction())
+
         fun checkEdges(margin: Int) {
             val bounds = row.getUnclippedBoundsInRoot()
             val first = ui.onNodeWithText("All")
@@ -46,13 +51,18 @@ class HausUiTest {
             val last = ui.onNodeWithText(filters.last()).assertIsDisplayed()
             last.performClick()
             ui.waitForIdle()
-            check(last.getUnclippedBoundsInRoot().right <= bounds.right - margin.dp) { "Last ${last.getUnclippedBoundsInRoot()} in $bounds" }
+            check(
+                last.getUnclippedBoundsInRoot().right <= bounds.right - margin.dp,
+            ) { "Last ${last.getUnclippedBoundsInRoot()} in $bounds" }
             row.performScrollToIndex(0)
             first.assertIsDisplayed()
             check(first.getUnclippedBoundsInRoot().left >= bounds.left + margin.dp)
         }
         checkEdges(15)
-        ui.runOnIdle { tv.value = true; selected.value = "All" }
+        ui.runOnIdle {
+            tv.value = true
+            selected.value = "All"
+        }
         checkEdges(10)
     }
 
@@ -78,6 +88,7 @@ class HausUiTest {
 
     @Test fun samplePlaybackAndResume() {
         val model = library(false)
+
         fun open() {
             ui.onNodeWithText("Tidal Light").performClick()
             ui.waitUntil(20000) { model.player?.seekable == true }
@@ -90,7 +101,11 @@ class HausUiTest {
         ui.onNodeWithContentDescription("Rewind 10 seconds").performClick()
         ui.runOnIdle { check(model.player!!.position == 20000L) }
         ui.onNodeWithContentDescription("Back to library").performClick()
-        ui.waitUntil(10000) { model.state.value.titles.first().position == 20000L }
+        ui.waitUntil(10000) {
+            model.state.value.titles
+                .first()
+                .position == 20000L
+        }
         ui.onNodeWithText("Recent").performClick()
         ui.onNodeWithText("Tidal Light").assertExists()
         open()
@@ -123,7 +138,9 @@ class HausUiTest {
         ui.runOnIdle { model.player!!.visible = false }
         ui.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         ui.runOnIdle { check(model.player!!.position >= 30000L) }
-        ui.onNodeWithContentDescription("Pause").assertIsFocused()
+        ui
+            .onNodeWithContentDescription("Pause")
+            .assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionCenter) }
         ui.waitUntil(5000) { model.player?.paused == true }
         ui.runOnIdle {

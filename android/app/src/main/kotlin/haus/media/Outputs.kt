@@ -7,7 +7,9 @@ import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.RendererDiscoverer
 import org.videolan.libvlc.RendererItem
 
-internal class Outputs(private val app: Application) {
+internal class Outputs(
+    private val app: Application,
+) {
     private val vlc = lazy { LibVLC(app) }
     val engine get() = vlc.value
     private var scan: RendererDiscoverer? = null
@@ -39,7 +41,9 @@ internal class Outputs(private val app: Application) {
                 discoverer.release()
                 failed = true
             }
-        } catch (_: RuntimeException) { failed = true }
+        } catch (_: RuntimeException) {
+            failed = true
+        }
         if (failed) stop()
     }
 

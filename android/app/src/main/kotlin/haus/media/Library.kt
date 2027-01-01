@@ -35,27 +35,48 @@ internal data class Title(
     val position: Long = 0,
     val duration: Long = 0,
     val updated: Long = 0,
-    val version: Long = 0
+    val version: Long = 0,
 ) {
-    val search = listOf(category, folder, name, fileTitle, artist, album, genre, year)
-        .joinToString(" ").lowercase(Locale.ROOT)
+    val search =
+        listOf(category, folder, name, fileTitle, artist, album, genre, year)
+            .joinToString(" ")
+            .lowercase(Locale.ROOT)
     val music get() = audio && !category.contains("book", true) && format != "m4b"
 }
 
-private fun JSONObject.title() = Title(
-    getString("ID"), optString("Title"), optString("Category"), optString("Folder"),
-    optString("FileTitle"), optString("Format"), optString("Artist"), optString("Album"),
-    optString("Year"), optString("Genre"), optString("Track"), optString("Overview"),
-    optString("Source"), optString("Art"), optBoolean("Audio"), optLong("Position"),
-    optLong("Duration"), optLong("Updated"), optLong("Version")
-)
+private fun JSONObject.title() =
+    Title(
+        getString("ID"),
+        optString("Title"),
+        optString("Category"),
+        optString("Folder"),
+        optString("FileTitle"),
+        optString("Format"),
+        optString("Artist"),
+        optString("Album"),
+        optString("Year"),
+        optString("Genre"),
+        optString("Track"),
+        optString("Overview"),
+        optString("Source"),
+        optString("Art"),
+        optBoolean("Audio"),
+        optLong("Position"),
+        optLong("Duration"),
+        optLong("Updated"),
+        optLong("Version"),
+    )
 
-internal fun List<Title>.matching(filter: String, query: String): List<Title> {
+internal fun List<Title>.matching(
+    filter: String,
+    query: String,
+): List<Title> {
     val q = query.trim().lowercase(Locale.ROOT)
-    val hits = filter {
-        (filter == "All" || filter == it.category || filter == "Recent" && it.position > 0) &&
-            q in it.search
-    }
+    val hits =
+        filter {
+            (filter == "All" || filter == it.category || filter == "Recent" && it.position > 0) &&
+                q in it.search
+        }
     return if (filter == "Recent") hits.sortedByDescending { it.updated } else hits
 }
 
@@ -64,8 +85,7 @@ internal fun clock(ms: Long): String {
     return String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
 }
 
-internal fun describe(vararg fields: String) =
-    fields.filter(String::isNotBlank).distinct().joinToString("  ·  ")
+internal fun describe(vararg fields: String) = fields.filter(String::isNotBlank).distinct().joinToString("  ·  ")
 
 internal class AccessEnded : IOException()
 
@@ -74,24 +94,35 @@ internal class AccessEnded : IOException()
 private val libraryIO = Dispatchers.IO.limitedParallelism(1)
 internal val progressScope = CoroutineScope(SupervisorJob() + libraryIO)
 
-internal class Library(private val context: Context) {
+internal class Library(
+    private val context: Context,
+) {
     private val samples = context.getSharedPreferences("samples", 0)
     private val names = listOf("Tidal Light", "Amber Valley", "Night Passage", "Still Waters", "Ember Ridge", "Violet Hour")
     private val groups = listOf("Coast", "Mountains", "Night", "Coast", "Mountains", "Night")
     private val images = Dispatchers.IO.limitedParallelism(3)
-    private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
-    }
+    private val cache =
+        object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+            override fun sizeOf(
+                key: String,
+                value: Bitmap,
+            ) = value.allocationByteCount
+        }
 
     fun clear() = cache.evictAll()
 
-    private fun connection(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 4000
-        readTimeout = 8000
-        instanceFollowRedirects = false
-    }
+    private fun connection(url: String) =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 4000
+            readTimeout = 8000
+            instanceFollowRedirects = false
+        }
 
-    private fun request(url: String, body: JSONObject? = null, method: String = "PUT"): String {
+    private fun request(
+        url: String,
+        body: JSONObject? = null,
+        method: String = "PUT",
+    ): String {
         val c = connection(url)
         try {
             if (body != null) {
@@ -107,7 +138,9 @@ internal class Library(private val context: Context) {
                 else -> throw IOException("Request failed")
             }
             return c.inputStream.bufferedReader().use {
-                if (method != "POST") it.readText() else {
+                if (method != "POST") {
+                    it.readText()
+                } else {
                     val buf = CharArray(1025)
                     var n = 0
                     while (n < buf.size) {
@@ -124,27 +157,42 @@ internal class Library(private val context: Context) {
         }
     }
 
-    suspend fun connect(root: String, name: String, token: String, cancel: Boolean = false) =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject().put("name", name).put("token", token).put("cancel", cancel)
-            JSONObject(request(root + "connect", body, "POST")).getString("state")
-        }
-
-    private fun sample(index: Int) = Title(
-        index.toString(), names[index], groups[index], groups[index] + " / Silent short",
-        overview = "A 40-second animated landscape from the Haus Media sample library. This clip has no sound.",
-        position = samples.getInt("pos$index", 0).toLong(), duration = 40000,
-        updated = samples.getLong("time$index", 0)
-    )
-
-    suspend fun list(base: String) = withContext(libraryIO) {
-        if (base == SAMPLE) names.indices.map(::sample) else {
-            val data = JSONArray(request(base + "library"))
-            List(data.length()) { data.getJSONObject(it).title() }
-        }
+    suspend fun connect(
+        root: String,
+        name: String,
+        token: String,
+        cancel: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("name", name).put("token", token).put("cancel", cancel)
+        JSONObject(request(root + "connect", body, "POST")).getString("state")
     }
 
-    suspend fun open(base: String, id: String) = withContext(libraryIO) {
+    private fun sample(index: Int) =
+        Title(
+            index.toString(),
+            names[index],
+            groups[index],
+            groups[index] + " / Silent short",
+            overview = "A 40-second animated landscape from the Haus Media sample library. This clip has no sound.",
+            position = samples.getInt("pos$index", 0).toLong(),
+            duration = 40000,
+            updated = samples.getLong("time$index", 0),
+        )
+
+    suspend fun list(base: String) =
+        withContext(libraryIO) {
+            if (base == SAMPLE) {
+                names.indices.map(::sample)
+            } else {
+                val data = JSONArray(request(base + "library"))
+                List(data.length()) { data.getJSONObject(it).title() }
+            }
+        }
+
+    suspend fun open(
+        base: String,
+        id: String,
+    ) = withContext(libraryIO) {
         if (base == SAMPLE) {
             val title = sample(id.toInt())
             val file = File(context.cacheDir, "scene$id.mp4")
@@ -158,9 +206,19 @@ internal class Library(private val context: Context) {
     }
 
     // Called only on progressScope.
-    fun save(base: String, id: String, position: Long, duration: Long, version: Long): Long {
+    fun save(
+        base: String,
+        id: String,
+        position: Long,
+        duration: Long,
+        version: Long,
+    ): Long {
         if (base == SAMPLE) {
-            samples.edit().putInt("pos$id", position.toInt()).putLong("time$id", System.currentTimeMillis()).apply()
+            samples
+                .edit()
+                .putInt("pos$id", position.toInt())
+                .putLong("time$id", System.currentTimeMillis())
+                .apply()
             return version
         }
         val body = JSONObject().put("Position", position).put("Duration", duration).put("Version", version)
@@ -169,27 +227,40 @@ internal class Library(private val context: Context) {
 
     suspend fun settings(base: String) = withContext(libraryIO) { JSONObject(request(base + "settings")) }
 
-    suspend fun update(base: String, route: String, data: JSONObject) = withContext(libraryIO) {
+    suspend fun update(
+        base: String,
+        route: String,
+        data: JSONObject,
+    ) = withContext(libraryIO) {
         request(base + route, data)
         clear()
     }
 
-    suspend fun cover(base: String, title: Title): Bitmap? = withContext(images) {
-        if (base != SAMPLE && title.artwork.isEmpty()) return@withContext null
-        val key = base + title.artwork.ifEmpty { title.id }
-        cache.get(key)?.let { return@withContext it }
-        try {
-            val bitmap = if (base == SAMPLE) {
-                context.assets.open("sample/scene${title.id}.jpg").use { BitmapFactory.decodeStream(it) }
-            } else {
-                val c = connection(base + "art/" + title.id)
-                try {
-                    if (c.responseCode != 200) return@withContext null
-                    c.inputStream.use { BitmapFactory.decodeStream(it) }
-                } finally { c.disconnect() }
+    suspend fun cover(
+        base: String,
+        title: Title,
+    ): Bitmap? =
+        withContext(images) {
+            if (base != SAMPLE && title.artwork.isEmpty()) return@withContext null
+            val key = base + title.artwork.ifEmpty { title.id }
+            cache.get(key)?.let { return@withContext it }
+            try {
+                val bitmap =
+                    if (base == SAMPLE) {
+                        context.assets.open("sample/scene${title.id}.jpg").use { BitmapFactory.decodeStream(it) }
+                    } else {
+                        val c = connection(base + "art/" + title.id)
+                        try {
+                            if (c.responseCode != 200) return@withContext null
+                            c.inputStream.use { BitmapFactory.decodeStream(it) }
+                        } finally {
+                            c.disconnect()
+                        }
+                    }
+                ensureActive()
+                bitmap?.also { cache.put(key, it) }
+            } catch (_: IOException) {
+                null
             }
-            ensureActive()
-            bitmap?.also { cache.put(key, it) }
-        } catch (_: IOException) { null }
-    }
+        }
 }

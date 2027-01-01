@@ -15,7 +15,7 @@ internal class Playback(
     val model: HausModel,
     val title: Title,
     private val uri: Uri,
-    private val base: String
+    private val base: String,
 ) {
     val app: Application get() = model.getApplication()
     private val vlc = MediaPlayer(model.cast.engine)
@@ -49,42 +49,45 @@ internal class Playback(
         if (started) return
         started = true
         vlc.setEventListener { event ->
-            if (!closed) when (event.type) {
-                MediaPlayer.Event.Playing -> {
-                    paused = false
-                    reveal()
-                    if (!ready) {
-                        ready = true
-                        lastSave = SystemClock.elapsedRealtime()
-                        seekUntil = lastSave + 1500
-                        ticker = model.viewModelScope.launch {
-                            while (isActive && !closed) {
-                                duration = vlc.length.coerceAtLeast(0)
-                                seekable = duration > 0 && vlc.isSeekable
-                                current()
-                                val now = SystemClock.elapsedRealtime()
-                                if (!paused && vlc.isPlaying) {
-                                    dirty = true
-                                    if (now - lastSave >= 5000) save(position)
-                                    if (video && dragging == null && now - lastInteraction > 4000) visible = false
+            if (!closed) {
+                when (event.type) {
+                    MediaPlayer.Event.Playing -> {
+                        paused = false
+                        reveal()
+                        if (!ready) {
+                            ready = true
+                            lastSave = SystemClock.elapsedRealtime()
+                            seekUntil = lastSave + 1500
+                            ticker =
+                                model.viewModelScope.launch {
+                                    while (isActive && !closed) {
+                                        duration = vlc.length.coerceAtLeast(0)
+                                        seekable = duration > 0 && vlc.isSeekable
+                                        current()
+                                        val now = SystemClock.elapsedRealtime()
+                                        if (!paused && vlc.isPlaying) {
+                                            dirty = true
+                                            if (now - lastSave >= 5000) save(position)
+                                            if (video && dragging == null && now - lastInteraction > 4000) visible = false
+                                        }
+                                        delay(500)
+                                    }
                                 }
-                                delay(500)
-                            }
                         }
+                        CastService.update(this)
                     }
-                    CastService.update(this)
+                    MediaPlayer.Event.Paused -> {
+                        if (!paused) save(current())
+                        paused = true
+                        reveal()
+                        CastService.update(this)
+                    }
+                    MediaPlayer.Event.EndReached -> {
+                        if (ready) save(0)
+                        model.closePlayer()
+                    }
+                    MediaPlayer.Event.EncounteredError -> fail()
                 }
-                MediaPlayer.Event.Paused -> {
-                    if (!paused) save(current())
-                    paused = true
-                    reveal()
-                    CastService.update(this)
-                }
-                MediaPlayer.Event.EndReached -> {
-                    if (ready) save(0)
-                    model.closePlayer()
-                }
-                MediaPlayer.Event.EncounteredError -> fail()
             }
         }
         if (casting && vlc.setRenderer(model.cast.selected) != 0) return fail()
@@ -98,7 +101,9 @@ internal class Playback(
 
     private fun fail() {
         if (casting) model.cast.select(null)
-        model.notifyUser(if (casting) "Cast failed. Check the receiver and Wi-Fi." else "VLC could not play this file. Check your connection or format.")
+        model.notifyUser(
+            if (casting) "Cast failed. Check the receiver and Wi-Fi." else "VLC could not play this file. Check your connection or format.",
+        )
         model.closePlayer()
     }
 
@@ -157,14 +162,23 @@ internal class Playback(
             KeyEvent.KEYCODE_MEDIA_PAUSE -> if (down && !paused) toggle()
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> if (down && event.repeatCount == 0) toggle()
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                if (visible) { reveal(); return false }
+                if (visible) {
+                    reveal()
+                    return false
+                }
                 if (down) toggle()
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (visible) { reveal(); return false }
+                if (visible) {
+                    reveal()
+                    return false
+                }
                 if (down) jump(position + if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -10000 else 30000)
             }
-            else -> { if (down) reveal(); return false }
+            else -> {
+                if (down) reveal()
+                return false
+            }
         }
         return true
     }

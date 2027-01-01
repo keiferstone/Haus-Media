@@ -56,13 +56,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Test and assemble debug APKs, build unsigned bundle and run release lint
+      - name: Run ktlint, test and assemble debug APKs, build unsigned bundle and run release lint
         if: inputs.track != 'production'
         run: |
           if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
           fi
-          ./android/gradlew -p android --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease lintRelease
+          ./android/gradlew -p android --no-daemon ktlintCheck testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease lintRelease
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: inputs.track == 'internal'
         with:

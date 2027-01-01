@@ -3,6 +3,11 @@ import java.security.MessageDigest
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ktlint)
+}
+
+ktlint {
+    android.set(true)
 }
 
 val localBuild = rootProject.file("../.build")
@@ -17,7 +22,12 @@ android {
         applicationId = "com.keiferstone.hausmedia"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.environmentVariable("PLAY_VERSION_CODE").orElse("9").get().toInt()
+        versionCode =
+            providers
+                .environmentVariable("PLAY_VERSION_CODE")
+                .orElse("9")
+                .get()
+                .toInt()
         versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
