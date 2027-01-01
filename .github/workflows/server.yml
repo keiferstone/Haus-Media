@@ -57,6 +57,7 @@ jobs:
           go vet ./server
           go test -race -count=1 ./server
           node --check server/dashboard.js
+          node --check server/manager/manager.js
           node --check server/web/library.js
       - name: Scan server source for known vulnerabilities
         run: |

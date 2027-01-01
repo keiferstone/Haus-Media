@@ -1,0 +1,67 @@
+.haus-header {
+  background:#0f1929;
+  border-bottom:1px solid #293d54;
+  color:#e8eff7;
+  font:600 .9375rem/1.35 system-ui,sans-serif;
+}
+.haus-bar,.haus-brand,.haus-header nav,.haus-header a {
+  display:flex;
+  align-items:center;
+}
+.haus-bar {
+  width:min(1200px,92%);
+  margin:auto;
+  justify-content:space-between;
+  gap:20px;
+  min-height:76px;
+}
+.haus-brand {
+  gap:10px;
+  font-size:.875rem;
+  font-weight:750;
+  letter-spacing:.17em;
+  white-space:nowrap;
+}
+.haus-header nav {gap:6px}
+.haus-header a {
+  position:relative;
+  justify-content:center;
+  gap:9px;
+  padding:0 17px;
+  min-height:46px;
+  border-radius:14px;
+  font:inherit;
+  background:transparent;
+  color:#b4c6dc;
+  text-decoration:none;
+  text-align:center;
+}
+.haus-header svg {
+  flex:none;
+  width:20px;
+  height:20px;
+  fill:none;
+  stroke:currentColor;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  stroke-width:1.8;
+}
+.haus-header a:hover {background:#192a40;color:#e8eff7;filter:none}
+.haus-header a:focus-visible {outline:3px solid #a9cdee;outline-offset:2px}
+.haus-header a[aria-current] {background:#213b56;color:#b6dcff}
+.haus-header a[aria-current]::after {
+  content:"";
+  position:absolute;
+  bottom:0;
+  width:28px;
+  height:3px;
+  border-radius:3px;
+  background:currentColor;
+}
+@media(max-width:46rem) {
+  .haus-bar {flex-direction:column;width:96%;padding:12px 0 8px;gap:10px}
+  .haus-brand {font-size:.78rem;gap:7px}
+  .haus-brand img {width:27px;height:27px}
+  .haus-header nav {display:grid;grid-template-columns:1fr .8fr 1.3fr;width:100%;gap:4px}
+  .haus-header a {flex-direction:column;gap:5px;padding:8px 2px 10px;font-size:.8125rem;height:100%;overflow-wrap:anywhere}
+}

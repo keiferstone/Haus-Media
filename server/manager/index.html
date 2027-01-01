@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library Manager · Haus Media</title>
+<link rel="icon" href="/library/haus.svg">
+<link rel="stylesheet" href="manager.css">
+<link rel="stylesheet" href="/navigation.css">
+<script defer src="manager.js"></script>
+<!-- navigation -->
+<main>
+<div class="line"><div><h1>Library Manager</h1><p id="status" role="status">Checking access…</p></div>
+<button id="scan" hidden><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Scan library</button></div>
+<p id="error" role="alert"></p>
+<section id="content" hidden>
+<div id="stats" aria-label="Library health">
+<button data-key="" aria-pressed="true"><span>All media</span><strong id="Total"></strong></button>
+<button data-key="issues"><span>Needs review</span><strong id="Flagged"></strong></button>
+<button data-key="fixable"><span>With suggestions</span><strong id="Fixable"></strong></button>
+<button data-key="existing"><span>With NFO</span><strong id="Existing"></strong></button>
+</div>
+<div class="line info"><span id="mode"></span><span id="progress"></span></div>
+<section class="panel">
+<div class="tools">
+<label class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="search" maxlength="200" aria-label="Search library" placeholder="Search titles, artists or folders"></label>
+<select id="kind" aria-label="Media type"><option value="">All media types</option><option value="movie">Movies &amp; video</option><option value="episodedetails">Episodes</option><option value="song">Audio</option></select>
+<select id="filter" aria-label="Filter by issue"><option value="">All statuses</option><option value="issues">Needs review</option><option value="fixable">With suggestions</option><option value="existing">With NFO</option><option value="blocked">Blocked files</option></select>
+</div>
+<div class="line selection"><label><input id="all" type="checkbox"> <span id="count" aria-live="polite"></span></label><div class="actions"><button id="clear" class="quiet" hidden>Clear</button><button class="secondary" disabled id="review">Review selected</button></div></div>
+<div id="rows"></div>
+<div class="line pages"><button id="prev" class="secondary">Previous</button><span id="page"></span><button id="next" class="secondary">Next</button></div>
+</section>
+</section>
+</main>
+<dialog id="editor" aria-labelledby="editTitle">
+<div class="line"><h2 id="editTitle">Edit metadata</h2><button class="quiet" data-close aria-label="Close editor">✕</button></div>
+<p id="file"></p><p id="warning"></p>
+<form id="editForm">
+<div id="fields"></div>
+<div class="actions foot"><button type="button" class="quiet" data-close>Cancel</button><button id="preview">Review NFO</button></div>
+</form>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+<div class="line"><h2 id="confirmTitle">Review changes</h2><button class="quiet" data-close aria-label="Close review">✕</button></div>
+<p id="hint"></p>
+<div class="line pages" id="summaryPages" hidden><button class="secondary" id="summaryPrev">Previous</button><span id="summaryPage"></span><button class="secondary" id="summaryNext">Next</button></div>
+<div id="summary"></div><p id="result" role="status"></p>
+<div class="actions foot"><button class="quiet" id="back" data-close>Back</button><button id="export" class="secondary">Export</button><button id="save" hidden>Save</button></div>
+</dialog>
+</html>

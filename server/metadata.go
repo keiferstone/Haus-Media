@@ -4,9 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"encoding/xml"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -19,13 +17,17 @@ import (
 )
 
 type Details struct {
-	Artist   string `json:",omitempty"`
-	Album    string `json:",omitempty"`
-	Year     string `json:",omitempty"`
-	Track    string `json:",omitempty"`
-	Genre    string `json:",omitempty"`
-	Overview string `json:",omitempty"`
-	Art      string `json:",omitempty"`
+	Director  string `json:",omitempty"`
+	ShowTitle string `json:",omitempty"`
+	Season    string `json:",omitempty"`
+	Episode   string `json:",omitempty"`
+	Artist    string `json:",omitempty"`
+	Album     string `json:",omitempty"`
+	Year      string `json:",omitempty"`
+	Track     string `json:",omitempty"`
+	Genre     string `json:",omitempty"`
+	Overview  string `json:",omitempty"`
+	Art       string `json:",omitempty"`
 }
 type options struct {
 	Embedded, LocalArt, Frames bool
@@ -37,9 +39,11 @@ type record struct {
 	Generated   bool `json:",omitempty"`
 }
 type metadata struct {
-	l   *Library
-	dir string
+	scan scanState
+	l    *Library
+	dir  string
 	// Changes to settings cancel work and invalidate the previous generation.
+	nfoMu   sync.Mutex
 	mu      sync.Mutex
 	opts    options
 	ctx     context.Context
@@ -148,6 +152,8 @@ func (m *metadata) routes(mux *http.ServeMux) {
 			http.Error(w, "Invalid settings", 400)
 			return
 		}
+		m.nfoMu.Lock()
+		defer m.nfoMu.Unlock()
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if req.Revision != m.opts.Revision {
@@ -167,6 +173,7 @@ func (m *metadata) routes(mux *http.ServeMux) {
 			m.l.Lock()
 			for id, i := range m.l.items {
 				i.Details = Details{}
+				i.report = nil
 				i.frameSource = ""
 				i.Title = i.FileTitle
 				m.l.items[id] = i
@@ -210,6 +217,9 @@ func (m *metadata) routes(mux *http.ServeMux) {
 }
 func hash(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
 func fileStamp(path string) string {
+	if path == "" {
+		return ""
+	}
 	f, err := os.Lstat(path)
 	if err != nil || !f.Mode().IsRegular() {
 		return ""
@@ -237,20 +247,39 @@ func (m *metadata) process(id string) {
 	}
 	dir := filepath.Dir(i.path)
 	stem := strings.TrimSuffix(filepath.Base(i.path), filepath.Ext(i.path))
-	// Directory mtime detects newly added sidecars. Explicit refresh handles in-place edits.
-	info, err := os.Stat(dir)
-	if err != nil {
-		return
+	// Cache expensive extraction independently from editable NFO files.
+	generation := m.scan.generation.Load()
+	var img string
+	var dirTime int64
+	if opts.LocalArt {
+		if info, err := os.Stat(dir); err == nil {
+			dirTime = info.ModTime().UnixNano()
+		}
+		if dirTime != 0 && dirTime == i.artDirTime && i.report != nil && i.report.generation == generation {
+			img = i.localImage
+		} else {
+			var names []string
+			for _, base := range []string{stem, stem + "-poster", stem + "-thumb", "poster", "cover", "Cover", "folder", "Folder", "front", "album"} {
+				for _, ext := range []string{".jpg", ".png", ".jpeg", ".webp", ".JPG"} {
+					names = append(names, base+ext)
+				}
+			}
+			img = firstFile(dir, names...)
+		}
 	}
-	// A separate stamp prevents previously matched records from entering the local index.
-	stamp := hash(fmt.Sprint("local-v1:", fileStamp(i.path), info.ModTime().UnixNano(), opts))
+	stamp := hash(fmt.Sprint("tags-v2:", fileStamp(i.path), img, fileStamp(img), opts))
 	if opts.Frames && !i.Audio {
 		stamp = hash(fmt.Sprint(stamp, defaultFrameMillis))
 	}
 	path := filepath.Join(m.dir, "item-"+id+".json")
 	var rec record
-	data, _ := os.ReadFile(path)
-	cached := json.Unmarshal(data, &rec) == nil && rec.Stamp == stamp
+	cached := i.report != nil && i.report.tags.Stamp == stamp
+	if cached {
+		rec = i.report.tags
+	} else {
+		data, _ := os.ReadFile(path)
+		cached = json.Unmarshal(data, &rec) == nil && rec.Stamp == stamp
+	}
 	if !cached {
 		if actual, e := filepath.EvalSymlinks(i.path); e != nil || actual != i.path {
 			return
@@ -259,24 +288,9 @@ func (m *metadata) process(id string) {
 		var attached bool
 		if opts.Embedded {
 			attached = probe(ctx, i.path, &rec)
-			rec.readNFO(firstFile(dir, stem+".nfo", "movie.nfo"))
-			if i.Audio {
-				var album record
-				album.readNFO(firstFile(dir, "album.nfo"))
-				fill(&rec.Album, album.Name)
-				fill(&rec.Artist, album.Artist)
-				fill(&rec.Year, album.Year)
-				fill(&rec.Genre, album.Genre)
-			}
 		}
 		if opts.LocalArt {
-			var names []string
-			for _, base := range []string{stem, stem + "-poster", stem + "-thumb", "poster", "cover", "Cover", "folder", "Folder", "front", "album"} {
-				for _, ext := range []string{".jpg", ".png", ".jpeg", ".webp", ".JPG"} {
-					names = append(names, base+ext)
-				}
-			}
-			if img := firstFile(dir, names...); img != "" {
+			if img != "" {
 				rec.Art = m.thumbnail(ctx, img, "")
 			}
 			if rec.Art == "" && (attached || (i.Audio && !opts.Embedded)) {
@@ -291,13 +305,27 @@ func (m *metadata) process(id string) {
 			}
 		}
 	}
+	m.nfoMu.Lock()
+	defer m.nfoMu.Unlock()
+	m.l.RLock()
+	i, ok = m.l.items[id]
+	m.l.RUnlock()
+	if !ok || ctx.Err() != nil {
+		return
+	}
+	i.localImage, i.artDirTime = img, dirTime
+	i.Art = rec.Art
+	if !cached || i.report == nil || i.report.generation != generation || i.report.tags.Stamp != stamp || i.report.fingerprint != fingerprint(i, kindOf(i)) {
+		i.report, _ = inspect(i, rec)
+		i.report.generation = generation
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if ctx.Err() != nil {
 		return
 	}
 	if !cached {
-		data, _ = json.Marshal(rec)
+		data, _ := json.Marshal(rec)
 		if err := atomicFile(path, data); err != nil {
 			log.Print(err)
 		}
@@ -307,11 +335,7 @@ func (m *metadata) process(id string) {
 	if _, ok := m.l.items[id]; !ok {
 		return
 	}
-	i.Title = i.FileTitle
-	if rec.Name != "" {
-		i.Title = rec.Name
-	}
-	i.Details = rec.Details
+	i.resolve(rec, opts.Embedded)
 	i.frameSource = ""
 	if rec.Generated && rec.Art != "" {
 		i.frameSource = rec.Stamp
@@ -329,33 +353,6 @@ func fill(dst *string, s string) {
 	if *dst == "" {
 		*dst = tidy(s, 200)
 	}
-}
-func (r *record) readNFO(path string) {
-	if path == "" {
-		return
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	var n struct {
-		Title  string `xml:"title"`
-		Artist string `xml:"artist"`
-		Album  string `xml:"album"`
-		Year   string `xml:"year"`
-		Genre  string `xml:"genre"`
-		Plot   string `xml:"plot"`
-	}
-	if xml.NewDecoder(io.LimitReader(file, 1<<20)).Decode(&n) != nil {
-		return
-	}
-	fill(&r.Name, n.Title)
-	fill(&r.Artist, n.Artist)
-	fill(&r.Album, n.Album)
-	fill(&r.Genre, n.Genre)
-	fill(&r.Year, n.Year)
-	r.Overview = tidy(n.Plot, 600)
 }
 func probe(parent context.Context, path string, r *record) bool {
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)

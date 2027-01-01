@@ -2,17 +2,16 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Haus Media · Server</title>
+<title>Dashboard · Haus Media</title>
+<link rel="icon" href="/library/haus.svg">
+<link rel="stylesheet" href="/navigation.css">
 <style>
 :root{color-scheme:dark;--steel:#7ca9d1;--soft:#9aadc2;--edge:#324c68}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:radial-gradient(ellipse at top,#1c2d42,transparent 65%) no-repeat,#0b1320;color:#e8eff7;font:16px/1.55 system-ui,sans-serif;min-height:100vh}
-header,main{width:min(940px,91%);margin:auto}
-header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-nav a{font-size:.94rem;padding:11px 17px}header{padding:22px 0;border-bottom:1px solid var(--edge)}
-.brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.19em;font-size:.86rem}
-svg{width:36px}
+main{width:min(940px,91%);margin:auto}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 main{padding:clamp(32px,7vw,78px) 0}
 h1,h2,p{margin:0}h1{font-size:clamp(1.8rem,5vw,2.65rem);letter-spacing:-.04em;line-height:1.2}
 h2{font-size:1.45rem;letter-spacing:-.03em}
@@ -49,12 +48,9 @@ button:disabled{opacity:.65;cursor:wait}
 #total{display:block;font-size:2.8rem;letter-spacing:-.05em;margin:8px 0}
 footer{margin-top:24px}
 #error{margin:0 auto 22px;color:#ffc6aa}
-@media(max-width:740px){.columns{grid-template-columns:1fr}.center{margin:0 auto}.brand{letter-spacing:.1em}.panel{border-radius:19px}}
+@media(max-width:740px){.columns{grid-template-columns:1fr}.center{margin:0 auto}.panel{border-radius:19px}}
 </style>
-<header>
-<div class="brand"><svg viewBox="26 26 56 56" aria-hidden="true"><path fill="#7CA9D1" fill-rule="evenodd" d="M33,50 L54,34 75,50 V78 H33 Z M48,55 Q48,53.6 49.2,54.3 L62,62 Q63.2,62.7 62,63.4 L49.2,71 Q48,71.7 48,70.3 Z"/><path fill="#527DA6" fill-rule="evenodd" d="M33,56 L54,40 V44 L33,61 Z"/><path fill="#A9CDEE" fill-rule="evenodd" d="M30,49 L54,30 78,49 V61 L54,42 30,61 Z"/><path fill="#99BFE3" fill-rule="evenodd" d="M54,42 L61.6,36 78,49 V61 Z"/></svg>HAUS MEDIA</div>
-<nav class="line"><a href="/library/">Open library</a><button id="logout" class="secondary" hidden>Sign out</button></nav>
-</header>
+<!-- navigation -->
 <main>
 <p id="error" role="alert"></p>
 <section id="locked" class="panel center" hidden>
@@ -70,7 +66,7 @@ footer{margin-top:24px}
 <p><small>Only use a trusted home network. HTTP sends passwords and media without encryption.</small></p>
 </section>
 <section id="dashboard" hidden>
-<div class="line"><h1 id="server"></h1><span id="online">Online</span></div>
+<div class="line"><h1 id="server"></h1><div class="line"><span id="online">Online</span><button id="logout" class="secondary">Sign out</button></div></div>
 <p id="address"></p>
 <div class="columns">
 <article class="panel" id="mode">

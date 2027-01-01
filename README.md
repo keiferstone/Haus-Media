@@ -36,7 +36,7 @@ Use HTTP only on trusted networks. Passwords, device credentials and media trave
 
 ### Play in a browser
 
-On the same home network, open the dashboard and choose **Open library**, or bookmark `http://<server-ip>:8098/library/`. The server includes the web client. No separate installation or administrator sign-in is needed to watch.
+On the same home network, choose **Library** from the top navigation, or bookmark `http://<server-ip>:8098/library/`. The server includes the web client. No separate installation or administrator sign-in is needed to watch.
 
 1. Name the browser and select **Connect to library**.
 2. Under **Approve device**, have the administrator check the name and address and approve the **Web ·** request. With **Allow all LAN devices**, the browser connects immediately.
@@ -161,11 +161,26 @@ Go to **Settings → Library metadata** on either device. Settings affect every 
 
 The server builds the library from local files only. Filenames supply fallback titles. No external API key or metadata service is needed.
 
-- **Read embedded tags and NFO files** uses FFprobe to read titles, artists, albums, genres, years and track numbers. A matching `Film.nfo` beside `Film.mp4`, or a shared `movie.nfo`, can supply missing fields and a plot. For audio, `album.nfo` can fill in missing album details.
+- **Read embedded tags and NFO files** gives each field in a matching NFO priority over shared folder metadata, then embedded tags from FFprobe. Filename and folder suggestions fill gaps, with the original filename as the final title fallback.
 - **Use local and embedded artwork** looks for images beside the media, including `Film.jpg`, `Film-poster.jpg`, `poster.jpg`, `cover.png` and `folder.jpg`, then checks for embedded covers.
 - **Generate video thumbnails** uses FFmpeg when a video lacks artwork. Unplayed videos use the frame at 1:00, or the beginning for shorter clips. Once you play a video, its thumbnail follows the last saved playback position. Finishing a video clears the resume point but keeps the last nonzero position for the preview. If that frame is unavailable, the server shows the default thumbnail. Local covers take priority.
 
-Choose **Save** to apply changes. Use **Refresh metadata and artwork** after editing an existing sidecar or installing FFmpeg. This rebuilds the server cache without changing media files or playback progress. Existing offline downloads can retain their saved metadata.
+Choose **Save** to apply changes. Use **Refresh metadata and artwork** after installing FFmpeg. This rebuilds the server cache without changing media files or playback progress. Existing offline downloads can retain their saved metadata.
+
+### Library Manager
+
+Sign in to the server dashboard and choose **Library Manager** (`/metadata/`). Only dashboard administrators can use the manager, even when all LAN devices can browse the library.
+
+1. Filter by issue or media type, or search for a title, artist or folder. The manager flags missing fields and artwork, conflicting tags and sidecars that need attention. **Scan library** checks local files again without forcing a full FFmpeg rebuild.
+2. Choose **Edit** to see where each field came from. Enter replacements or choose individual suggestions inferred from names such as `Atlas.2022.1080p.mp4`, `Ridge.S01E03.Summit.mkv` and `Music/June/Tracks/01 - Dawn.flac`.
+3. Choose **Select all** to select every eligible file matching the current search and filters across all pages. Blocked files are excluded. You can deselect individual files on any page. Changing the search, filters or starting a scan clears the selection. Choose **Review selected** to preview the changes in pages of 25. One confirmation saves all proposed changes across those pages in batches. Keep the tab open until saving finishes. A multi-file export includes the full reviewed selection in one ZIP. Check the proposed changes and confidence labels before saving. Scanning and reviewing never write to your media folders.
+4. Export a single NFO or a ZIP of numbered folders. Put each NFO next to its corresponding media file, then scan again. If direct saving is enabled, **Save** writes the reviewed files and updates the index. Each file has its own result, so a failed edit does not undo successful ones.
+
+**Direct saves are off by default.** To enable them, turn on **Read embedded tags and NFO files**, give the service account write access to the desired directories and start Haus with `-write-nfo` before the media paths. For example, run `./haus -write-nfo /srv/media`. For the Ubuntu user service, add the flag before the first media path in `ExecStart`, then run `systemctl --user daemon-reload` and `systemctl --user restart haus-media`. Keep backups of existing NFO files. If the filesystem lacks hard-link support, use export to create new files.
+
+Haus uses same-name XML sidecars such as `Atlas.nfo` for `Atlas.mp4`. Movies use `<movie>`, TV episodes use `<episodedetails>` and audio uses `<song>`. Other players may have limited support for per-track NFO files. Shared `movie.nfo`, `album.nfo` and `tvshow.nfo` files are read only. Series metadata can also come from the parent of a season or specials folder within a library root.
+
+Edits preserve unrelated XML and leave media files, embedded tags and bookmarks untouched. Haus blocks ambiguous targets, symlinks, malformed or unsupported sidecars and files larger than 1 MiB. Repeated or complex fields require manual editing. If files change after analysis, scan again and review the fresh values.
 
 ## Ubuntu deployment
 
@@ -219,7 +234,8 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 | `server/access.go`, `server/dashboard.*`, `server/discovery.go` | LAN access, administrator login, device approval and mDNS |
 | `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
 | `server/metadata.go` | Local metadata extraction, thumbnails, cache and settings |
-| `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
+| `server/manager.go`, `server/manager/`, `server/analysis.go`, `server/nfo.go` | Library Manager dashboard, analysis and NFO editing |
+| `server/manager_test.go`, `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
 | `android/app/src/main/kotlin/haus/media/` | Shared data and playback, Compose screens, phone and TV themes, Cast service and discovery |
 | `android/app/src/test/`, `android/app/src/androidTest/` | JVM tests and emulator UI tests |
 | `android/app/src/main/res/` | Launcher artwork and Material icon vectors |

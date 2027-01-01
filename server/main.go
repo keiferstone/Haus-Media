@@ -33,8 +33,12 @@ type Item struct {
 	path                                string
 	Size                                int64
 	Bookmark
-	frameSource   string
-	FramePosition int64 `json:",omitempty"`
+	frameSource           string
+	report                *review
+	ambiguous             bool
+	mediaRoot, localImage string
+	artDirTime            int64
+	FramePosition         int64 `json:",omitempty"`
 }
 
 // A completed title has no resume point, but can still have a preview.
@@ -51,10 +55,13 @@ func (i Item) withBookmark(b Bookmark) Item {
 
 type Library struct {
 	sync.RWMutex
-	items map[string]Item
-	marks map[string]Bookmark
-	file  string
-	meta  *metadata
+	items    map[string]Item
+	marks    map[string]Bookmark
+	file     string
+	meta     *metadata
+	writeNFO bool
+	roots    []string
+	scanMu   sync.Mutex
 }
 
 var formats = map[string]string{
@@ -63,6 +70,8 @@ var formats = map[string]string{
 }
 
 func (l *Library) scan(roots []string) error {
+	l.scanMu.Lock()
+	defer l.scanMu.Unlock()
 	next := map[string]Item{}
 	for _, root := range roots {
 		info, err := os.Stat(root)
@@ -110,12 +119,21 @@ func (l *Library) scan(roots []string) error {
 			if err != nil {
 				return err
 			}
-			next[id] = Item{ID: id, Title: title, FileTitle: title, Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path, Size: info.Size()}
+			next[id] = Item{ID: id, Title: title, FileTitle: title, Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path, mediaRoot: root, Size: info.Size()}
 			return nil
 		})
 		if err != nil {
 			return err
 		}
+	}
+	targets := map[string]int{}
+	target := func(i Item) string { return filepath.Join(filepath.Dir(i.path), strings.ToLower(sidecarName(i))) }
+	for _, i := range next {
+		targets[target(i)]++
+	}
+	if l.meta != nil {
+		l.meta.nfoMu.Lock()
+		defer l.meta.nfoMu.Unlock()
 	}
 	l.Lock()
 	for id := range next {
@@ -123,6 +141,9 @@ func (l *Library) scan(roots []string) error {
 			old.Size = next[id].Size
 			next[id] = old
 		}
+		i := next[id]
+		i.ambiguous = targets[target(i)] > 1
+		next[id] = i
 	}
 	l.items = next
 	l.Unlock()
@@ -261,6 +282,7 @@ func (l *Library) routes() http.Handler {
 }
 
 func main() {
+	writeNFO := flag.Bool("write-nfo", false, "allow dashboard administrators to write NFO sidecars")
 	discovery := flag.Bool("discovery", true, "advertise on private IPv4 LANs")
 	addr := flag.String("listen", ":8098", "LAN address and port")
 	file := flag.String("state", "progress.json", "bookmark file")
@@ -279,7 +301,7 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	l := &Library{file: *file}
+	l := &Library{file: *file, writeNFO: *writeNFO, roots: roots}
 	if err := l.startMetadata(); err != nil {
 		log.Fatal(err)
 	}

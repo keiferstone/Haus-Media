@@ -6,6 +6,7 @@
 <title>Library · Haus Media</title>
 <link rel="icon" href="haus.svg">
 <link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="/navigation.css">
 <script src="library.js" defer></script>
 </head>
 <body>
@@ -16,18 +17,15 @@
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
 </svg>
-<header><div class="wrap bar">
-  <a class="brand" href="./"><img src="haus.svg" width="37" height="37" alt="">HAUS MEDIA</a>
-  <label id="searchBox" hidden>
-    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-    <input id="search" type="search" placeholder="Search titles, artists, albums…" aria-label="Search library">
-  </label>
-  <nav>
-    <button id="refresh" class="icon" aria-label="Refresh library" title="Refresh library" hidden><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
-    <a href="/" class="secondary" target="_blank" rel="noopener">Dashboard <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
-  </nav>
-</div></header>
+<!-- navigation -->
 <main class="wrap">
+  <div class="library-tools">
+    <label id="searchBox" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="search" type="search" placeholder="Search titles, artists, albums…" aria-label="Search library">
+    </label>
+    <button id="refresh" class="icon" aria-label="Refresh library" title="Refresh library" hidden><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
+  </div>
   <p id="notice" role="status">Opening your library…</p>
   <section id="welcome" hidden>
     <div class="scenery" aria-hidden="true"></div>
@@ -41,7 +39,7 @@
         <button class="primary" id="connect">Connect to library</button>
       </form>
       <div id="waiting" hidden>
-        <a class="primary" href="/" target="_blank" rel="noopener">Open dashboard</a>
+        <a class="primary" href="/" target="_blank" rel="noopener">Dashboard (new tab)</a>
         <button id="cancel" class="secondary">Cancel</button>
       </div>
       <small id="host"></small>

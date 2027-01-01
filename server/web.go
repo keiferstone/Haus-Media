@@ -50,6 +50,9 @@ func (a *access) web(w http.ResponseWriter, r *http.Request, remote string, port
 			return
 		}
 		w.Header().Set("Content-Type", contentType)
+		if path == "/library/" {
+			content = withNavigation(content, path)
+		}
 		w.Write(content)
 		return
 	}

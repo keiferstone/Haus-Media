@@ -6,9 +6,9 @@ function showLogin(first) {
     setup=first;
     signedIn=false;
     el('locked').hidden=false;
-    el('dashboard').hidden=el('logout').hidden=true;
+    el('dashboard').hidden=true;
     el('heading').textContent=first?'Set up Haus Media':'Welcome back';
-    el('intro').textContent=first?'Create a unique password of at least 12 characters. You’ll use it to approve devices and manage your library.':'Sign in to manage devices on your server.';
+    el('intro').textContent=first?'Create a unique password of at least 12 characters. You’ll use it to approve devices and manage your library.':location.hash==='#metadata'?'Sign in as an administrator to open Library Manager.':'Sign in to manage your library and devices.';
     el('password').autocomplete=first?'new-password':'current-password';
     el('repeat').hidden=!first;
     el('confirm').required=first;
@@ -53,7 +53,7 @@ function renderList(target,list,actions,empty) {
 
 function render(data) {
     signedIn=true;
-    el('dashboard').hidden=el('logout').hidden=false;
+    el('dashboard').hidden=false;
     el('locked').hidden=true;
     el('online').textContent='Online';
     el('server').textContent=data.server;
@@ -100,6 +100,7 @@ async function update(action='status',body={}) {
         if (!result.ok) return showLogin(false);
         const data=await result.json();
         if (data.setup) showLogin(true);
+        else if (location.hash==='#metadata') location.replace('/metadata/');
         else render(data);
     } catch (e) {
         el('error').textContent=e.name==='Error'?e.message:'Server unavailable. Check your connection and reload.';

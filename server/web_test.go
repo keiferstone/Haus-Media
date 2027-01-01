@@ -63,8 +63,26 @@ func TestBrowserPlayback(t *testing.T) {
 		}
 		return w
 	}
-	if !strings.Contains(call("GET", "/", "", 200).Body.String(), "/library/") {
-		t.Fatal("missing dashboard link")
+	pages := []string{"/", "/library/", "/metadata/"}
+	for _, page := range pages {
+		html := call("GET", page, "", 200).Body.String()
+		if strings.Count(html, `aria-current="page"`) != 1 || !strings.Contains(html, `href="`+page+`" aria-current="page"`) || !strings.Contains(html, `href="/navigation.css"`) {
+			t.Fatalf("incorrect navigation for %s", page)
+		}
+		_, nav, found := strings.Cut(html, `<nav aria-label="Main">`)
+		nav, _, closed := strings.Cut(nav, "</nav>")
+		if !found || !closed || strings.Contains(nav, "target=") {
+			t.Fatalf("missing or inconsistent main navigation for %s", page)
+		}
+		for _, target := range pages {
+			_, nav, found = strings.Cut(nav, `href="`+target+`"`)
+			if !found {
+				t.Fatalf("missing or misplaced link to %s on %s", target, page)
+			}
+		}
+	}
+	if !strings.HasPrefix(call("GET", "/navigation.css", "", 200).Header().Get("Content-Type"), "text/css") {
+		t.Fatal("wrong stylesheet type")
 	}
 	if call("GET", "/library", "", 307).Header().Get("Location") != "/library/" {
 		t.Fatal("bad library redirect")

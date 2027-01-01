@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"net"
@@ -8,6 +9,21 @@ import (
 	"strings"
 	"time"
 )
+
+//go:embed navigation.html
+var navigationHTML []byte
+
+//go:embed navigation.css
+var navigationCSS []byte
+
+// Insert the shared header before sending the page, including on sign-in screens.
+// Only the three fixed page paths are passed here.
+func withNavigation(page []byte, path string) []byte {
+	link := []byte(`href="` + path + `"`)
+	active := []byte(`href="` + path + `" aria-current="page"`)
+	nav := bytes.Replace(navigationHTML, link, active, 1)
+	return bytes.Replace(page, []byte("<!-- navigation -->"), nav, 1)
+}
 
 //go:embed dashboard.html
 var dashboardHTML []byte
@@ -33,16 +49,25 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 		a.web(w, r, remote, local.Port, media)
 		return
 	}
+	if r.URL.Path == "/metadata" || strings.HasPrefix(r.URL.Path, "/metadata/") {
+		managerPage(w, r)
+		return
+	}
 	switch r.URL.Path {
-	case "/", "/dashboard.js":
+	case "/", "/dashboard.js", "/navigation.css":
 		if r.Method != "GET" {
 			w.WriteHeader(405)
 			return
 		}
-		if r.URL.Path == "/" {
+		switch r.URL.Path {
+		case "/navigation.css":
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			w.Write(navigationCSS)
+		case "/":
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Write(dashboardHTML)
-		} else {
+			w.Write(withNavigation(dashboardHTML, "/"))
+		default:
 			w.Header().Set("Content-Type", "text/javascript")
 			w.Write(dashboardJS)
 		}
@@ -64,6 +89,18 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 	}
 	if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host && origin != "https://"+r.Host {
 		w.WriteHeader(403)
+		return
+	}
+	if operation, ok := strings.CutPrefix(action, "metadata/"); ok {
+		c, err := r.Cookie("haus_session")
+		a.Lock()
+		signedIn := err == nil && time.Now().Before(a.sessions[hash(c.Value)])
+		a.Unlock()
+		if !signedIn {
+			w.WriteHeader(401)
+			return
+		}
+		l.manage(w, r, operation)
 		return
 	}
 	var body struct{ Password, ID string }
