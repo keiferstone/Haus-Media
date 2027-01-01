@@ -18,6 +18,8 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import androidx.core.net.toUri
+import androidx.core.content.edit
 
 internal class AccessEndedIOException : IOException()
 
@@ -95,7 +97,7 @@ internal class LibraryRepository(
         deviceName: String,
         deviceToken: String,
         isCancelled: Boolean = false,
-    ) = withContext(Dispatchers.IO) {
+    ): String = withContext(Dispatchers.IO) {
         val requestBody = JSONObject().put("name", deviceName).put("token", deviceToken).put("cancel", isCancelled)
         JSONObject(executeRequest(serverRootUrl + "connect", requestBody, "POST")).getString("state")
     }
@@ -156,8 +158,7 @@ internal class LibraryRepository(
             }
             title to Uri.fromFile(cachedFile)
         } else {
-            fetchTitle(libraryEndpoint, titleId) to
-                Uri.parse(libraryEndpoint + "media/$serverId")
+            fetchTitle(libraryEndpoint, titleId) to (libraryEndpoint + "media/$serverId").toUri()
         }
     }
 
@@ -171,10 +172,10 @@ internal class LibraryRepository(
     ): Long {
         if (libraryEndpoint == SAMPLE_ENDPOINT) {
             samplePreferences
-                .edit()
-                .putInt("pos$titleId", position.toInt())
-                .putLong("time$titleId", System.currentTimeMillis())
-                .apply()
+                .edit {
+                    putInt("pos$titleId", position.toInt())
+                        .putLong("time$titleId", System.currentTimeMillis())
+                }
             return version
         }
         if (libraryEndpoint != DOWNLOADS_ENDPOINT) require(LibraryTitleIds(libraryEndpoint).owns(titleId))

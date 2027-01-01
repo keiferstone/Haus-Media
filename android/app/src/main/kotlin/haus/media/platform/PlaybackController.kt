@@ -14,6 +14,7 @@ import kotlinx.coroutines.*
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class PlaybackController(
     val viewModel: HausAndroidViewModel,
@@ -76,7 +77,7 @@ internal class PlaybackController(
                                                 areControlsVisible = false
                                             }
                                         }
-                                        delay(500)
+                                        delay(500.milliseconds)
                                     }
                                 }
                         }

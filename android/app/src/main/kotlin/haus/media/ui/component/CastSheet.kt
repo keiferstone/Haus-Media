@@ -22,6 +22,7 @@ import haus.media.ui.theme.Panel
 import haus.media.ui.theme.SheetProperties
 import haus.media.ui.theme.Steel
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,7 +34,7 @@ internal fun CastSheet(viewModel: HausAndroidViewModel) {
         onDispose { castOutputManager.stopDiscovery() }
     }
     LaunchedEffect(castOutputManager) {
-        delay(10000)
+        delay(10000.milliseconds)
         hasTimedOut = true
     }
     ModalBottomSheet(

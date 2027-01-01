@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
+import androidx.core.content.edit
 
 internal data class Download(
     // Position, duration, version and updated hold this device's progress.
@@ -79,8 +80,8 @@ internal class DownloadStore(
                 .put("title", download.title.toJson())
                 .put("dirty", download.isDirty)
                 .put("done", download.isDone)
-        sharedPreferences.edit().putString(download.title.id, jsonObject.toString()).apply()
-        downloadsFlow.value = downloadsFlow.value + (download.title.id to download)
+        sharedPreferences.edit { putString(download.title.id, jsonObject.toString()) }
+        downloadsFlow.value += (download.title.id to download)
     }
 
     @Synchronized
@@ -134,8 +135,8 @@ internal class DownloadStore(
         workManager.cancelUniqueWork(titleId)
         deleteDownloadFiles(mediaFile(download.title))
         artworkFile(titleId).delete()
-        sharedPreferences.edit().remove(titleId).apply()
-        downloadsFlow.value = downloadsFlow.value - titleId
+        sharedPreferences.edit { remove(titleId) }
+        downloadsFlow.value -= titleId
     }
 
     @Synchronized

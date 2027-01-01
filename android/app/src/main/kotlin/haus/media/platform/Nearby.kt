@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 internal data class Server(
     val label: String,
@@ -133,7 +134,7 @@ internal fun discoverNearbyServers(context: Context) =
         publishState()
         val timeoutJob =
             launch {
-                delay(7000)
+                delay(7000.milliseconds)
                 emptyStatusResId = R.string.servers_empty
                 publishState()
             }

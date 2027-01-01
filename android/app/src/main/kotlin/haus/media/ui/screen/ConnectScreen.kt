@@ -30,6 +30,7 @@ import haus.media.ui.theme.MobileGap
 import haus.media.ui.theme.MobileMargin
 import haus.media.ui.theme.Muted
 import haus.media.ui.theme.Steel
+import androidx.core.net.toUri
 
 @Composable
 internal fun ConnectScreen(
@@ -117,7 +118,8 @@ internal fun ConnectScreen(
                 if (!isTv && (connectionState == "pending" || connectionState == "setup")) {
                     val fallbackMessage = stringResource(R.string.connect_open_dashboard_fallback, dashboardUrl)
                     Action(stringResource(R.string.connect_open_dashboard), Modifier.fillMaxWidth(), isPrimary = true) {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dashboardUrl))) }
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,
+                            dashboardUrl.toUri())) }
                             .onFailure { viewModel.notifyUser(fallbackMessage) }
                     }
                 }

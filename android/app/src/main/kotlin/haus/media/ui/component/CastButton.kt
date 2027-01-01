@@ -7,6 +7,7 @@ import haus.media.R
 import haus.media.ui.theme.Cloud
 import haus.media.ui.theme.Ice
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 internal fun CastButton(viewModel: HausAndroidViewModel) {
@@ -15,7 +16,7 @@ internal fun CastButton(viewModel: HausAndroidViewModel) {
     var animationFrame by remember { mutableIntStateOf(0) }
     LaunchedEffect(isConnecting) {
         while (isConnecting) {
-            delay(300)
+            delay(300.milliseconds)
             animationFrame = (animationFrame + 1) % 3
         }
     }

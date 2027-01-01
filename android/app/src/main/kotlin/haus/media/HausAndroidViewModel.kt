@@ -23,6 +23,8 @@ import org.json.JSONObject
 import org.videolan.libvlc.RendererItem
 import java.io.IOException
 import java.security.SecureRandom
+import androidx.core.content.edit
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class HausAndroidViewModel(
     application: Application,
@@ -71,10 +73,10 @@ internal class HausAndroidViewModel(
     init {
         if (libraryEndpoint.isEmpty()) {
             sharedPreferences
-                .edit()
-                .remove("base")
-                .remove("host")
-                .apply()
+                .edit {
+                    remove("base")
+                        .remove("host")
+                }
         }
     }
 
@@ -95,7 +97,7 @@ internal class HausAndroidViewModel(
             viewModelScope.launch {
                 while (true) {
                     withContext(Dispatchers.IO) { libraryRepository.downloadStore.pollDownloadStates() }
-                    delay(1000)
+                    delay(1000.milliseconds)
                 }
             }
         refresh()
@@ -125,9 +127,9 @@ internal class HausAndroidViewModel(
         if (isServerLibrary && targetEndpoint.isEmpty()) libraryRepository.downloadStore.cancelPendingDownloads()
         libraryEndpoint = targetEndpoint
         if (libraryEndpoint.isEmpty()) {
-            sharedPreferences.edit().clear().apply()
+            sharedPreferences.edit { clear() }
         } else if (isServerLibrary) {
-            sharedPreferences.edit().putString("base", libraryEndpoint).apply()
+            sharedPreferences.edit { putString("base", libraryEndpoint) }
         }
         refresh()
     }
@@ -161,7 +163,7 @@ internal class HausAndroidViewModel(
                         return
                     }
                 }
-                delay(2500)
+                 delay(2500.milliseconds)
             }
             onStatusChanged("expired")
         } catch (exception: CancellationException) {

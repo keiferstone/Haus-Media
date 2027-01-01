@@ -1,5 +1,6 @@
 package haus.media.platform
 
+import android.annotation.SuppressLint
 import android.app.*
 import android.content.Intent
 import android.media.MediaMetadata
@@ -107,6 +108,7 @@ internal class CastService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
+    @SuppressLint("WakelockTimeout")
     @Suppress("DEPRECATION")
     private fun publishNotification(playback: PlaybackController) {
         if (!playback.isPaused && !wakeLock.isHeld) wakeLock.acquire()
