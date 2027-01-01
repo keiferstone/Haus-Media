@@ -1,21 +1,15 @@
-<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dashboard · Haus Media</title>
-<link rel="icon" href="/library/haus.svg">
-<link rel="stylesheet" href="/navigation.css">
-<style>
 :root{color-scheme:dark;--steel:#7ca9d1;--soft:#9aadc2;--edge:#324c68}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:radial-gradient(ellipse at top,#1c2d42,transparent 65%) no-repeat,#0b1320;color:#e8eff7;font:16px/1.55 system-ui,sans-serif;min-height:100vh}
-main{width:min(940px,91%);margin:auto}
+main{width:min(940px,91%);margin:auto;padding:clamp(32px,7vw,78px) 0}
 .line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-main{padding:clamp(32px,7vw,78px) 0}
-h1,h2,p{margin:0}h1{font-size:clamp(1.8rem,5vw,2.65rem);letter-spacing:-.04em;line-height:1.2}
+h1,h2,p{margin:0}
+h1{font-size:clamp(1.8rem,5vw,2.65rem);letter-spacing:-.04em;line-height:1.2}
 h2{font-size:1.45rem;letter-spacing:-.03em}
-p,small{color:var(--soft)}p{margin-top:10px}small{font-size:.88rem}
+p,small{color:var(--soft)}
+p{margin-top:10px}
+small{font-size:.88rem}
 .tag{color:var(--steel);font-size:.74rem;letter-spacing:.15em;font-weight:700;text-transform:uppercase}
 button,a{font:inherit;font-weight:650;cursor:pointer;border:0;padding:13px 22px;border-radius:100px;background:var(--steel);color:#0b1320;text-decoration:none;display:inline-block}
 button:hover,a:hover{filter:brightness(1.1)}
@@ -49,48 +43,3 @@ button:disabled{opacity:.65;cursor:wait}
 footer{margin-top:24px}
 #error{margin:0 auto 22px;color:#ffc6aa}
 @media(max-width:740px){.columns{grid-template-columns:1fr}.center{margin:0 auto}.panel{border-radius:19px}}
-</style>
-<!-- navigation -->
-<main>
-<p id="error" role="alert"></p>
-<section id="locked" class="panel center" hidden>
-<span class="tag">Server dashboard</span>
-<h1 id="heading">Sign in</h1>
-<p id="intro"></p>
-<form id="auth">
-<label for="password">Administrator password</label>
-<input type="password" id="password" autocomplete="current-password" minlength="12" maxlength="128" required>
-<label id="repeat" hidden>Confirm password<input id="confirm" type="password" autocomplete="new-password"></label>
-<button id="submit">Sign in</button>
-</form>
-<p><small>Only use a trusted home network. HTTP sends passwords and media without encryption.</small></p>
-</section>
-<section id="dashboard" hidden>
-<div class="line"><h1 id="server"></h1><div class="line"><span id="online">Online</span><button id="logout" class="secondary">Sign out</button></div></div>
-<p id="address"></p>
-<div class="columns">
-<article class="panel" id="mode">
-<span class="tag">Library access</span>
-<h2 id="modeTitle"></h2>
-<p id="description"></p>
-<button id="switch"></button>
-</article>
-<aside class="panel">
-<h2>Library</h2>
-<strong id="total"></strong>
-<div class="stat">Video files <b id="video"></b></div>
-<div class="stat">Audio files <b id="audio"></b></div>
-</aside>
-</div>
-<article id="devices" class="panel">
-<h2>Devices</h2>
-<div class="group"><span class="tag">Requests</span><div id="pending"></div></div>
-<div class="group"><span class="tag">Approved devices</span><div id="approved"></div></div>
-<div class="group" id="guestGroup"><span class="tag">LAN guests</span><div id="guests"></div></div>
-</article>
-<footer><small>Only approve requests you recognize. Device names are supplied by the app. Removing access blocks new requests, including the next stream.</small></footer>
-</section>
-<noscript>Enable JavaScript to manage your server.</noscript>
-</main>
-<script src="/dashboard.js"></script>
-</html>

@@ -19,7 +19,7 @@ func fixture(t *testing.T) *metadata {
 	dir := t.TempDir()
 	dir, _ = filepath.EvalSymlinks(dir)
 	l := &Library{file: filepath.Join(dir, "progress.json"), items: map[string]Item{}, marks: map[string]Bookmark{}}
-	m := &metadata{extract: extractImage, l: l, dir: dir, pending: make(chan struct{}, 1), opts: options{Embedded: true, Frames: true, LocalArt: true}}
+	m := &metadata{extract: extractImage, l: l, dir: dir, pending: make(chan struct{}, 1), opts: metadataOptions{Embedded: true, Frames: true, LocalArt: true}}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	l.meta = m
 	return m
@@ -32,7 +32,7 @@ func call(t *testing.T, m *metadata, path, body string, code int) string {
 	}
 	req := httptest.NewRequest(method, "/"+path, strings.NewReader(body))
 	w := httptest.NewRecorder()
-	m.l.routes().ServeHTTP(w, req)
+	m.l.apiRoutes().ServeHTTP(w, req)
 	if w.Code != code {
 		t.Fatalf("%s status %d, wanted %d", path, w.Code, code)
 	}
@@ -148,7 +148,7 @@ printf '\377\330x'
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := fixture(t)
-			m.opts = options{Frames: true}
+			m.opts = metadataOptions{Frames: true}
 			seeks := filepath.Join(t.TempDir(), "seeks")
 			t.Setenv("HAUS_TEST_SEEKS", seeks)
 			t.Setenv("HAUS_TEST_FAIL_60", tt.fail)
@@ -168,7 +168,7 @@ printf '\377\330x'
 
 func TestPlaybackThumbnails(t *testing.T) {
 	m := fixture(t)
-	m.opts = options{Frames: true}
+	m.opts = metadataOptions{Frames: true}
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestVideoPreviewWithFFmpeg(t *testing.T) {
 		t.Skip("ffmpeg unavailable")
 	}
 	m := fixture(t)
-	m.opts = options{Frames: true}
+	m.opts = metadataOptions{Frames: true}
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

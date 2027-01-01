@@ -302,7 +302,7 @@ func (a *access) authorized(token, remote string) bool {
 }
 
 func (a *access) handler(l *Library, name string) http.Handler {
-	media := l.routes()
+	api := l.apiRoutes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -323,9 +323,9 @@ func (a *access) handler(l *Library, name string) http.Handler {
 				w.WriteHeader(403)
 				return
 			}
-			http.StripPrefix("/device/"+token, media).ServeHTTP(w, r)
+			http.StripPrefix("/device/"+token, api).ServeHTTP(w, r)
 		default:
-			a.dashboard(w, r, l, name, remote, media)
+			a.dashboard(w, r, l, name, remote, api)
 		}
 	})
 }

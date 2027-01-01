@@ -62,7 +62,10 @@ func TestDeviceAccess(t *testing.T) {
 	id := func(token string) any { return map[string]string{"id": hash(token)} }
 	library := func(token string, want int) { t.Helper(); call("GET", "/device/"+token+"/library", nil, want) }
 	password := map[string]string{"password": "this-is-a-test-only"}
-	call("GET", "/", nil, 200)
+	if html := call("GET", "/", nil, 200); !strings.Contains(html, `href="/dashboard.css"`) {
+		t.Fatal("dashboard stylesheet link missing")
+	}
+	call("GET", "/dashboard.css", nil, 200)
 	call("GET", "/dashboard.js", nil, 200)
 	call("GET", "/join", nil, 404)
 	call("POST", "/pair", nil, 404)

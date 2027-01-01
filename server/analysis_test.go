@@ -1,0 +1,90 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestManagerLocalPriority(t *testing.T) {
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	for name, data := range map[string]string{"01 - Lake.flac": "media", "01 - Lake.nfo": "<song><title>Lake</title></song>", "album.nfo": "<album><title>Earth</title><artist>Band</artist></album>"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	i := Item{path: filepath.Join(dir, "01 - Lake.flac"), FileTitle: "01 - Lake", Folder: "Music/Band/Earth", Audio: true}
+	tags := metadataRecord{Name: "Wrong", MetadataDetails: MetadataDetails{Album: "Other", Genre: "Folk"}}
+	i.report, _ = inspect(i, tags)
+	i.resolve(tags, true)
+	if i.Title != "Lake" || i.Artist != "Band" || i.Genre != "Folk" || i.Album != "Earth" || i.Track != "1" || len(i.report.Conflicts) != 2 {
+		t.Fatal(i)
+	}
+}
+
+func TestManagerSeasonFolder(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	season := filepath.Join(root, "Season 02")
+	if err = os.Mkdir(season, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(season, "S02E03.Pilot.mp4")
+	if err = os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(root, "tvshow.nfo"), []byte("<tvshow><title>Ridge</title><year>2009</year><plot>Series description</plot></tvshow>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	i := Item{mediaRoot: root, path: path, FileTitle: "S02E03.Pilot", Folder: "Season 02"}
+	v, _ := inspect(i, metadataRecord{})
+	if v.Values["showtitle"] != "Ridge" || v.Values["year"] != "" || v.Values["plot"] != "" || v.Suggested["title"].Value != "Pilot" {
+		t.Fatalf("wrong episode metadata: %v %v", v.Values, v.Suggested)
+	}
+	i.mediaRoot = season
+	v, _ = inspect(i, metadataRecord{})
+	if v.Values["showtitle"] != "" {
+		t.Fatal("read series metadata outside library root")
+	}
+}
+
+func TestManagerSingleRootFolderSuggestions(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		filepath.Join("Band", "Album", "01 - Dawn.flac"):        "audio",
+		filepath.Join("Ridge", "Season 02", "S02E03.Pilot.mkv"): "video",
+	}
+	for name, content := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := &Library{}
+	if err := l.scan([]string{root}); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range l.items {
+		review, _ := inspect(item, metadataRecord{})
+		switch item.Format {
+		case "flac":
+			if review.Suggested["artist"].Value != "Band" || review.Suggested["album"].Value != "Album" {
+				t.Fatalf("audio folder suggestions: %v", review.Suggested)
+			}
+		case "mkv":
+			if review.Suggested["showtitle"].Value != "Ridge" {
+				t.Fatalf("episode folder suggestions: %v", review.Suggested)
+			}
+		default:
+			t.Fatalf("unexpected media format: %s", item.Format)
+		}
+	}
+}

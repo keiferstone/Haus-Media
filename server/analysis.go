@@ -19,7 +19,7 @@ type review struct {
 	Values, Sources, Conflicts                        fields
 	Suggested                                         map[string]suggestion
 	Issues, Locked                                    []string
-	tags                                              record
+	tags                                              metadataRecord
 	fingerprint                                       string
 	generation                                        uint64
 }
@@ -174,7 +174,7 @@ func fingerprint(i Item, kind string) string {
 	return strings.Join(parts, "|")
 }
 
-func inspect(i Item, tags record) (*review, *document) {
+func inspect(i Item, tags metadataRecord) (*review, *document) {
 	kind := kindOf(i)
 	v := &review{ID: i.ID, File: filepath.Base(i.path), Folder: i.Folder, Target: sidecarName(i), Kind: kind, Fields: keysFor(kind), tags: tags,
 		Values: fields{}, Sources: fields{}, Conflicts: fields{}, Suggested: map[string]suggestion{}, fingerprint: fingerprint(i, kind)}
@@ -276,8 +276,8 @@ func inspect(i Item, tags record) (*review, *document) {
 	return v, doc
 }
 
-func (i *Item) resolve(tags record, enabled bool) {
-	i.Details = tags.Details
+func (i *Item) resolve(tags metadataRecord, enabled bool) {
+	i.MetadataDetails = tags.MetadataDetails
 	i.Title = i.FileTitle
 	if tags.Name != "" {
 		i.Title = tags.Name

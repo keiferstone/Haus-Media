@@ -23,7 +23,7 @@ var webTypes = map[string]string{
 
 // The browser uses a separate device cookie, never the dashboard session or a
 // credential in a media URL. Check authorization on every request, including seeks.
-func (a *access) web(w http.ResponseWriter, r *http.Request, remote string, port int, media http.Handler) {
+func (a *access) web(w http.ResponseWriter, r *http.Request, remote string, port int, api http.Handler) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	path := r.URL.Path
@@ -124,5 +124,5 @@ func (a *access) web(w http.ResponseWriter, r *http.Request, remote string, port
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	http.StripPrefix("/library/api", media).ServeHTTP(w, r)
+	http.StripPrefix("/library/api", api).ServeHTTP(w, r)
 }

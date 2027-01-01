@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,7 +15,7 @@ import (
 	"time"
 )
 
-type Details struct {
+type MetadataDetails struct {
 	Director  string `json:",omitempty"`
 	ShowTitle string `json:",omitempty"`
 	Season    string `json:",omitempty"`
@@ -29,23 +28,23 @@ type Details struct {
 	Overview  string `json:",omitempty"`
 	Art       string `json:",omitempty"`
 }
-type options struct {
+type metadataOptions struct {
 	Embedded, LocalArt, Frames bool
 	Revision                   int64
 }
-type record struct {
-	Details
+type metadataRecord struct {
+	MetadataDetails
 	Name, Stamp string
 	Generated   bool `json:",omitempty"`
 }
 type metadata struct {
-	scan scanState
+	scan libraryScanState
 	l    *Library
 	dir  string
 	// Changes to settings cancel work and invalidate the previous generation.
 	nfoMu   sync.Mutex
 	mu      sync.Mutex
-	opts    options
+	opts    metadataOptions
 	ctx     context.Context
 	cancel  context.CancelFunc
 	pending chan struct{}
@@ -56,7 +55,7 @@ type metadata struct {
 }
 
 func (l *Library) startMetadata() error {
-	m := &metadata{extract: extractImage, l: l, dir: l.file + ".metadata", opts: options{Embedded: true, LocalArt: true, Frames: true}, pending: make(chan struct{}, 1)}
+	m := &metadata{extract: extractImage, l: l, dir: l.file + ".metadata", opts: metadataOptions{Embedded: true, LocalArt: true, Frames: true}, pending: make(chan struct{}, 1)}
 	if err := os.MkdirAll(m.dir, 0700); err != nil {
 		return err
 	}
@@ -131,90 +130,6 @@ func atomicFile(path string, data []byte) error {
 	}
 	return os.Rename(path+".tmp", path)
 }
-func (m *metadata) routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		_, probe := exec.LookPath("ffprobe")
-		_, ff := exec.LookPath("ffmpeg")
-		json.NewEncoder(w).Encode(struct {
-			options
-			Busy, Probe, FFmpeg bool
-			Processed           int
-		}{m.opts, m.busy, probe == nil, ff == nil, m.done})
-	})
-	mux.HandleFunc("PUT /settings", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			options
-			Refresh bool
-		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil {
-			http.Error(w, "Invalid settings", 400)
-			return
-		}
-		m.nfoMu.Lock()
-		defer m.nfoMu.Unlock()
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if req.Revision != m.opts.Revision {
-			http.Error(w, "Settings changed. Reopen settings.", 409)
-			return
-		}
-		if req.options != m.opts || req.Refresh {
-			req.Revision++
-			data, _ := json.Marshal(req.options)
-			if atomicFile(filepath.Join(m.dir, "settings.json"), data) != nil {
-				http.Error(w, "Cannot save", 500)
-				return
-			}
-			m.cancel()
-			m.ctx, m.cancel = context.WithCancel(context.Background())
-			m.opts = req.options
-			m.l.Lock()
-			for id, i := range m.l.items {
-				i.Details = Details{}
-				i.report = nil
-				i.frameSource = ""
-				i.Title = i.FileTitle
-				m.l.items[id] = i
-			}
-			m.l.Unlock()
-			// Only remove our own generated cache files, never the source media.
-			entries, _ := os.ReadDir(m.dir)
-			for _, entry := range entries {
-				name := entry.Name()
-				if !entry.IsDir() && (strings.HasPrefix(name, "item-") || strings.HasPrefix(name, "art-") || strings.HasPrefix(name, "web-")) {
-					if err := os.Remove(filepath.Join(m.dir, name)); err != nil {
-						log.Print(err)
-					}
-				}
-			}
-			m.schedule()
-		}
-		json.NewEncoder(w).Encode(m.opts)
-	})
-	mux.HandleFunc("GET /art/{id}", func(w http.ResponseWriter, r *http.Request) {
-		m.l.RLock()
-		id := r.PathValue("id")
-		item := m.l.items[id].withBookmark(m.l.marks[id])
-		m.l.RUnlock()
-		if item.Art == "" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "image/jpeg")
-		if item.FramePosition > 0 && item.FramePosition != defaultFrameMillis {
-			m.mu.Lock()
-			ctx := m.ctx
-			m.mu.Unlock()
-			if data := m.frames.get(ctx, r.Context(), item, m.extract); len(data) > 0 {
-				w.Write(data)
-				return
-			}
-		}
-		http.ServeFile(w, r, filepath.Join(m.dir, "art-"+item.Art+".jpg"))
-	})
-}
 func hash(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
 func fileStamp(path string) string {
 	if path == "" {
@@ -272,7 +187,7 @@ func (m *metadata) process(id string) {
 		stamp = hash(fmt.Sprint(stamp, defaultFrameMillis))
 	}
 	path := filepath.Join(m.dir, "item-"+id+".json")
-	var rec record
+	var rec metadataRecord
 	cached := i.report != nil && i.report.tags.Stamp == stamp
 	if cached {
 		rec = i.report.tags
@@ -284,7 +199,7 @@ func (m *metadata) process(id string) {
 		if actual, e := filepath.EvalSymlinks(i.path); e != nil || actual != i.path {
 			return
 		}
-		rec = record{Stamp: stamp}
+		rec = metadataRecord{Stamp: stamp}
 		var attached bool
 		if opts.Embedded {
 			attached = probe(ctx, i.path, &rec)
@@ -354,7 +269,7 @@ func fill(dst *string, s string) {
 		*dst = tidy(s, 200)
 	}
 }
-func probe(parent context.Context, path string, r *record) bool {
+func probe(parent context.Context, path string, r *metadataRecord) bool {
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 	b, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-show_entries", "format_tags=title,artist,album,album_artist,date,year,genre,track,author:stream_disposition=attached_pic", "-of", "json", path).Output()

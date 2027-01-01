@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-//go:embed navigation.html
+//go:embed navigation/navigation.html
 var navigationHTML []byte
 
-//go:embed navigation.css
+//go:embed navigation/navigation.css
 var navigationCSS []byte
 
 // Insert the shared header before sending the page, including on sign-in screens.
@@ -25,13 +25,16 @@ func withNavigation(page []byte, path string) []byte {
 	return bytes.Replace(page, []byte("<!-- navigation -->"), nav, 1)
 }
 
-//go:embed dashboard.html
+//go:embed dashboard/index.html
 var dashboardHTML []byte
 
-//go:embed dashboard.js
+//go:embed dashboard/dashboard.js
 var dashboardJS []byte
 
-func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, name, remote string, media http.Handler) {
+//go:embed dashboard/dashboard.css
+var dashboardCSS []byte
+
+func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, name, remote string, api http.Handler) {
 	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
 	if !ok {
 		w.WriteHeader(500)
@@ -46,7 +49,7 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 		return
 	}
 	if r.URL.Path == "/library" || strings.HasPrefix(r.URL.Path, "/library/") {
-		a.web(w, r, remote, local.Port, media)
+		a.web(w, r, remote, local.Port, api)
 		return
 	}
 	if r.URL.Path == "/metadata" || strings.HasPrefix(r.URL.Path, "/metadata/") {
@@ -54,7 +57,7 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 		return
 	}
 	switch r.URL.Path {
-	case "/", "/dashboard.js", "/navigation.css":
+	case "/", "/dashboard.js", "/dashboard.css", "/navigation.css":
 		if r.Method != "GET" {
 			w.WriteHeader(405)
 			return
@@ -63,8 +66,11 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 		case "/navigation.css":
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 			w.Write(navigationCSS)
+		case "/dashboard.css":
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			w.Write(dashboardCSS)
 		case "/":
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Write(withNavigation(dashboardHTML, "/"))
 		default:

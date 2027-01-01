@@ -228,13 +228,16 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 
 ## Development
 
+The server remains one Go `main` package: keep `main.go` for startup, group implementation files by feature, and keep each embedded UI's assets together. Assemble library API routes in `server/routes.go`; keep access checks in the outer handler.
+
 | Path | Purpose |
 | --- | --- |
-| `server/web.go`, `server/web/` | Embedded browser library and player |
-| `server/access.go`, `server/dashboard.*`, `server/discovery.go` | LAN access, administrator login, device approval and mDNS |
-| `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
-| `server/metadata.go` | Local metadata extraction, thumbnails, cache and settings |
-| `server/manager.go`, `server/manager/`, `server/analysis.go`, `server/nfo.go` | Library Manager dashboard, analysis and NFO editing |
+| `server/main.go`, `server/library.go` | Server startup, media discovery and catalog state |
+| `server/playback.go`, `server/routes.go` | Bookmark persistence, streaming and library API routes |
+| `server/access.go`, `server/dashboard.go`, `server/web.go`, `server/discovery.go` | LAN access, administrator dashboard, browser library and mDNS |
+| `server/dashboard/`, `server/navigation/`, `server/manager/`, `server/web/` | Embedded UI assets, grouped by page or feature |
+| `server/metadata.go`, `server/metadata_http.go`, `server/frames.go` | Metadata processing, settings routes, thumbnails and cache |
+| `server/analysis.go`, `server/manager_review.go`, `server/manager_http.go`, `server/manager_page.go`, `server/nfo.go` | Library Manager analysis, HTTP actions, page and NFO editing |
 | `server/manager_test.go`, `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
 | `android/app/src/main/kotlin/haus/media/` | Shared data and playback, Compose screens, phone and TV themes, Cast service and discovery |
 | `android/app/src/test/`, `android/app/src/androidTest/` | JVM tests and emulator UI tests |

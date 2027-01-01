@@ -38,7 +38,7 @@ func TestHandoff(t *testing.T) {
 			r.Header.Set("Range", "bytes=3-6")
 		}
 		w := httptest.NewRecorder()
-		l.routes().ServeHTTP(w, r)
+		l.apiRoutes().ServeHTTP(w, r)
 		if w.Code != code {
 			t.Fatalf("%s got %d: %s", path, w.Code, w.Body.String())
 		}
@@ -61,12 +61,12 @@ func TestHandoff(t *testing.T) {
 		t.Fatal("seek")
 	}
 	media := httptest.NewRecorder()
-	l.routes().ServeHTTP(media, httptest.NewRequest("GET", "/media/"+i.ID, nil))
+	l.apiRoutes().ServeHTTP(media, httptest.NewRequest("GET", "/media/"+i.ID, nil))
 	resume := httptest.NewRequest("GET", "/media/"+i.ID, nil)
 	resume.Header.Set("Range", "bytes=3-")
 	resume.Header.Set("If-Match", media.Header().Get("ETag"))
 	rest := httptest.NewRecorder()
-	l.routes().ServeHTTP(rest, resume)
+	l.apiRoutes().ServeHTTP(rest, resume)
 	if media.Header().Get("ETag") == "" || rest.Code != 206 || rest.Body.String() != "3456789" {
 		t.Fatal("interrupted download cannot resume", rest.Code)
 	}

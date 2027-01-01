@@ -15,36 +15,6 @@ import (
 	"testing"
 )
 
-func TestEditNFOKeepsUnknownXML(t *testing.T) {
-	original := `<?xml version="1.0"?><movie custom="keep"><title lang="en">Old</title><!-- note --><genre>A</genre><genre>B</genre><studio><name>Sample</name></studio><plot><![CDATA[A & B]]></plot></movie>`
-	doc, err := parseNFO([]byte(original))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if doc.values["plot"] != "A & B" {
-		t.Fatal(doc.values)
-	}
-	if _, err := doc.render(fields{"genre": "C"}); err == nil {
-		t.Fatal("flattened repeated genre")
-	}
-	data, err := doc.render(fields{"title": "New & <film>", "year": "2019"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(data, []byte(strings.Replace(strings.TrimSuffix(original, "</movie>"), "Old", "New &amp; &lt;film&gt;", 1))) {
-		t.Fatal(string(data))
-	}
-	updated, err := parseNFO(data)
-	if err != nil || updated.values["title"] != "New & <film>" || updated.values["year"] != "2019" {
-		t.Fatal(string(data))
-	}
-	for _, bad := range []string{"<movie>", "<song></movie>", "<movie></movie><song></song>", "<!DOCTYPE movie><movie></movie>", strings.Repeat("a", maxNFO+1)} {
-		if _, err := parseNFO([]byte(bad)); err == nil {
-			t.Fatal("accepted malformed input")
-		}
-	}
-}
-
 func TestManagerActions(t *testing.T) {
 	m := fixture(t)
 	t.Setenv("PATH", t.TempDir())
@@ -64,7 +34,7 @@ func TestManagerActions(t *testing.T) {
 	write("Broken.nfo", "<movie>")
 	write("Clash.mkv", "media")
 	write("Clash.mp4", "media")
-	m.opts = options{Embedded: true}
+	m.opts = metadataOptions{Embedded: true}
 	l := m.l
 	if err := l.scan([]string{root}); err != nil {
 		t.Fatal(err)
@@ -87,7 +57,7 @@ func TestManagerActions(t *testing.T) {
 	if film.Suggested["year"].Value != "2022" || film.Suggested["title"].Value != "Atlas" || ep.Kind != "episodedetails" || ep.Suggested["season"].Value != "2" || ep.Suggested["episode"].Value != "4" {
 		t.Fatal(film, ep)
 	}
-	edits := managerRequest{Edits: []patch{{film.ID, film.Revision, fields{"title": "Atlas", "year": "2022"}}, {ep.ID, ep.Revision, fields{"title": "Summit", "season": "2", "episode": "4"}}}}
+	edits := managerRequest{Edits: []managerPatch{{film.ID, film.Revision, fields{"title": "Atlas", "year": "2022"}}, {ep.ID, ep.Revision, fields{"title": "Summit", "season": "2", "episode": "4"}}}}
 	a, err := loadAccess(l.file)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +109,7 @@ func TestManagerActions(t *testing.T) {
 	}
 	l.writeNFO = true
 	write(ep.Target, "<episodedetails><title>External</title></episodedetails>")
-	var output []changeResult
+	var output []managerChangeResult
 	if err := json.Unmarshal(post("metadata/save", edits, 200).Body.Bytes(), &output); err != nil || len(output) != 2 || output[0].Error != "" || output[1].Error == "" {
 		t.Fatal(err, output)
 	}
@@ -157,7 +127,7 @@ func TestManagerActions(t *testing.T) {
 		t.Fatal("did not see external edit")
 	}
 	current := find("Atlas")
-	edits.Edits = []patch{{film.ID, current.Revision, fields{"title": "New Atlas"}}}
+	edits.Edits = []managerPatch{{film.ID, current.Revision, fields{"title": "New Atlas"}}}
 	post("metadata/save", edits, 200)
 	m.process(film.ID)
 	if l.items[film.ID].Title != "New Atlas" || l.items[film.ID].Year != "2022" {
@@ -165,7 +135,7 @@ func TestManagerActions(t *testing.T) {
 	}
 
 	t.Run("filtered cross-page selection and export", func(t *testing.T) {
-		const count = 2*pageSize + 1
+		const count = 2*managerPageSize + 1
 		for n := 0; n < count; n++ {
 			write(fmt.Sprintf("Batch-%03d.mp4", n), "media")
 		}
@@ -180,10 +150,10 @@ func TestManagerActions(t *testing.T) {
 		}
 		q := managerRequest{Search: "Batch", Kind: "movie", Page: 1}
 		page := l.reviews(q)
-		if page.Matches != count+1 || page.Eligible != count || len(page.Rows) != pageSize {
+		if page.Matches != count+1 || page.Eligible != count || len(page.Rows) != managerPageSize {
 			t.Fatal("incorrect page counts", page.Matches, page.Eligible, len(page.Rows))
 		}
-		var files []selectedFile
+		var files []managerSelection
 		if err := json.Unmarshal(post("metadata/select", q, 200).Body.Bytes(), &files); err != nil || len(files) != count {
 			t.Fatal("select", err, len(files))
 		}
@@ -192,7 +162,7 @@ func TestManagerActions(t *testing.T) {
 			if f.File != fmt.Sprintf("Batch-%03d.mp4", n) || f.Exists || f.Suggested["title"].Value == "" {
 				t.Fatal(f)
 			}
-			batch.Edits = append(batch.Edits, patch{f.ID, f.Revision, fields{"title": f.Suggested["title"].Value}})
+			batch.Edits = append(batch.Edits, managerPatch{f.ID, f.Revision, fields{"title": f.Suggested["title"].Value}})
 		}
 		post("metadata/save", batch, 400)
 		post("metadata/preview", batch, 400)
@@ -219,111 +189,6 @@ func TestManagerActions(t *testing.T) {
 	post("metadata/export", edits, 401)
 }
 
-func TestManagerLocalPriority(t *testing.T) {
-	dir, _ := filepath.EvalSymlinks(t.TempDir())
-	for name, data := range map[string]string{"01 - Lake.flac": "media", "01 - Lake.nfo": "<song><title>Lake</title></song>", "album.nfo": "<album><title>Earth</title><artist>Band</artist></album>"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	i := Item{path: filepath.Join(dir, "01 - Lake.flac"), FileTitle: "01 - Lake", Folder: "Music/Band/Earth", Audio: true}
-	tags := record{Name: "Wrong", Details: Details{Album: "Other", Genre: "Folk"}}
-	i.report, _ = inspect(i, tags)
-	i.resolve(tags, true)
-	if i.Title != "Lake" || i.Artist != "Band" || i.Genre != "Folk" || i.Album != "Earth" || i.Track != "1" || len(i.report.Conflicts) != 2 {
-		t.Fatal(i)
-	}
-}
-
-func TestSidecarSymlink(t *testing.T) {
-	root := t.TempDir()
-	target := filepath.Join(t.TempDir(), "outside.nfo")
-	if err := os.WriteFile(target, []byte("<movie></movie>"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, filepath.Join(root, "clip.nfo")); err != nil {
-		t.Skip(err)
-	}
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer dir.Close()
-	if _, err := readSidecar(dir, "clip.nfo"); err == nil {
-		t.Fatal("followed symlink")
-	}
-	if err := saveNFO(dir, "clip.nfo", nil, []byte("change")); err == nil {
-		t.Fatal("replaced symlink")
-	}
-}
-
-func TestManagerSeasonFolder(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	season := filepath.Join(root, "Season 02")
-	if err = os.Mkdir(season, 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(season, "S02E03.Pilot.mp4")
-	if err = os.WriteFile(path, []byte("fixture"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(root, "tvshow.nfo"), []byte("<tvshow><title>Ridge</title><year>2009</year><plot>Series description</plot></tvshow>"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	i := Item{mediaRoot: root, path: path, FileTitle: "S02E03.Pilot", Folder: "Season 02"}
-	v, _ := inspect(i, record{})
-	if v.Values["showtitle"] != "Ridge" || v.Values["year"] != "" || v.Values["plot"] != "" || v.Suggested["title"].Value != "Pilot" {
-		t.Fatalf("wrong episode metadata: %v %v", v.Values, v.Suggested)
-	}
-	i.mediaRoot = season
-	v, _ = inspect(i, record{})
-	if v.Values["showtitle"] != "" {
-		t.Fatal("read series metadata outside library root")
-	}
-}
-
-func TestManagerSingleRootFolderSuggestions(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{
-		filepath.Join("Band", "Album", "01 - Dawn.flac"):        "audio",
-		filepath.Join("Ridge", "Season 02", "S02E03.Pilot.mkv"): "video",
-	}
-	for name, content := range files {
-		path := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	l := &Library{}
-	if err := l.scan([]string{root}); err != nil {
-		t.Fatal(err)
-	}
-	for _, item := range l.items {
-		review, _ := inspect(item, record{})
-		switch item.Format {
-		case "flac":
-			if review.Suggested["artist"].Value != "Band" || review.Suggested["album"].Value != "Album" {
-				t.Fatalf("audio folder suggestions: %v", review.Suggested)
-			}
-		case "mkv":
-			if review.Suggested["showtitle"].Value != "Ridge" {
-				t.Fatalf("episode folder suggestions: %v", review.Suggested)
-			}
-		default:
-			t.Fatalf("unexpected media format: %s", item.Format)
-		}
-	}
-}
-
 func TestManagerChecksSameSizeChanges(t *testing.T) {
 	m := fixture(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -340,7 +205,7 @@ func TestManagerChecksSameSizeChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.opts = options{Embedded: true}
+	m.opts = metadataOptions{Embedded: true}
 	t.Setenv("PATH", t.TempDir())
 	if err = m.l.scan([]string{root}); err != nil {
 		t.Fatal(err)
@@ -355,7 +220,7 @@ func TestManagerChecksSameSizeChanges(t *testing.T) {
 	if err = os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = m.l.prepare(patch{v.ID, v.Revision, fields{"title": "Overwrite"}}, true); err != errChanged {
+	if _, err = m.l.prepare(managerPatch{v.ID, v.Revision, fields{"title": "Overwrite"}}, true); err != errChanged {
 		t.Fatalf("expected stale edit rejection, got %v", err)
 	}
 	m.scan.generation.Add(1)
