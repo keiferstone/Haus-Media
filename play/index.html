@@ -4,8 +4,11 @@
 <nav><a class="download" href="https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip">Download for Ubuntu ↓</a><a href="https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS">SHA-256 checksums</a><a href="https://play.google.com/store/apps/details?id=com.keiferstone.hausmedia">Get the app on Google Play</a></nav>
 <small>Includes x86-64 and ARM64 binaries · <a href="https://github.com/keiferstone/Haus-Media/releases/latest">Release notes</a></small>
 <h2>Upgrade an existing server</h2>
-<p>Check the release notes for compatibility and any version-specific steps. Download both files above to a new, empty directory, open a terminal there, and verify and extract the package:</p>
-<pre>sha256sum -c SHA256SUMS &amp;&amp;
+<p>Check the release notes for compatibility and any version-specific steps. Open a terminal in a new, empty directory, then download, verify and extract the package:</p>
+<pre>sudo apt install curl unzip &amp;&amp;
+curl -fL -o haus-ubuntu.zip https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip &amp;&amp;
+curl -fL -o SHA256SUMS https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS &amp;&amp;
+sha256sum -c SHA256SUMS &amp;&amp;
 unzip haus-ubuntu.zip -d haus-server &amp;&amp;
 cd haus-server &amp;&amp;
 sha256sum -c SHA256SUMS</pre>
@@ -14,16 +17,18 @@ sha256sum -c SHA256SUMS</pre>
 <pre>install -m 700 "haus-$(dpkg --print-architecture)" "$HOME/.local/share/haus-media/haus"</pre>
 <p>After a successful install, restart with <code>systemctl --user start haus-media</code> or your usual launch command. Check <code>systemctl --user status haus-media</code> if using systemd. Open the dashboard using the server's LAN IP and port, then sign in again.</p>
 <p>If upgrading from server 0.5.1, update the Android apps too. The old shared pairing key stops working: set up the dashboard and approve each device again. Existing library progress and local metadata remain on the server.</p>
-<h2>Install the server</h2><p>Save both files in a new, empty directory. Open a terminal there. These commands install support tools and prepare a private state directory.</p>
-<pre>sha256sum -c SHA256SUMS &amp;&amp;
-sudo apt install unzip ffmpeg &amp;&amp;
+<h2>Install the server</h2><p>Open a terminal in a new, empty directory. These commands install support tools, download and verify the server, and prepare a private state directory.</p>
+<pre>sudo apt install curl unzip ffmpeg &amp;&amp;
+curl -fL -o haus-ubuntu.zip https://github.com/keiferstone/Haus-Media/releases/latest/download/haus-ubuntu.zip &amp;&amp;
+curl -fL -o SHA256SUMS https://github.com/keiferstone/Haus-Media/releases/latest/download/SHA256SUMS &amp;&amp;
+sha256sum -c SHA256SUMS &amp;&amp;
 unzip haus-ubuntu.zip -d haus-server &amp;&amp;
 cd haus-server &amp;&amp;
 sha256sum -c SHA256SUMS &amp;&amp;
 install -d -m 700 "$HOME/.local/share/haus-media" &amp;&amp;
 install -m 700 "haus-$(dpkg --print-architecture)" "$HOME/.local/share/haus-media/haus" &amp;&amp;
 hostname -I</pre>
-<p>Stop if verification fails. Replace the example IP with the computer’s LAN address and the path with a readable folder or mounted share. You can add more quoted paths. First-level folders within a single root become categories.</p>
+<p>Stop if verification fails. The following command starts the server; no restart is needed after a new installation. Replace the example IP with the computer’s LAN address and the path with a readable folder or mounted share. You can add more quoted paths. First-level folders within a single root become categories.</p>
 <pre>cd "$HOME/.local/share/haus-media" &amp;&amp;
 ./haus -listen 192.168.1.20:8098 "/srv/media"</pre>
 <h2>Set up the dashboard</h2>
@@ -34,9 +39,9 @@ hostname -I</pre>
 <p>HTTP sends passwords, credentials and media unencrypted. Restrict the firewall to a trusted home network and never forward the port.</p>
 
 <h2>Keep it running</h2>
-<p>For automatic startup, stop the foreground process with Ctrl+C. Edit the included haus-media.service.example to match your address and paths. From the extracted folder on a new installation run</p>
+<p>For automatic startup, stop the foreground process with Ctrl+C and return to the extracted <code>haus-server</code> folder. Edit the included haus-media.service.example to match your address and paths. From that folder on a new installation run:</p>
 <pre>mkdir -p ~/.config/systemd/user &amp;&amp;
 install -m 600 haus-media.service.example ~/.config/systemd/user/haus-media.service &amp;&amp;
 systemctl --user daemon-reload &amp;&amp;
 systemctl --user enable --now haus-media</pre>
-<p>By default the service follows your login session. Stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and progress.json.access.json private and back them up. Online matching is optional under Settings → Library metadata.</p>
+<p>The final command starts the service. By default it follows your login session. Check it with <code>systemctl --user status haus-media</code>, restart it with <code>systemctl --user restart haus-media</code>, or stop it with <code>systemctl --user stop haus-media</code>. Keep progress.json, its metadata directory and progress.json.access.json private and back them up. Online matching is optional under Settings → Library metadata.</p>
