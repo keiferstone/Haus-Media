@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -35,7 +34,6 @@ import haus.media.ui.theme.LocalIsTv
 import haus.media.ui.theme.Panel
 import haus.media.ui.theme.SheetProperties
 import haus.media.ui.theme.Slate
-import org.json.JSONObject
 import java.util.Locale
 
 @Composable
@@ -50,9 +48,7 @@ internal fun DetailsSheet(
     val playButtonFocusRequester = remember { FocusRequester() }
     val downloadStates by viewModel.downloadStates.collectAsStateWithLifecycle()
     val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
-    val isOnline = viewModel.isServerLibrary && !catalogState.isOffline
-    var isMatchingMetadata by rememberSaveable { mutableStateOf(false) }
-    var lookupQuery by rememberSaveable { mutableStateOf("") }
+    val isServerConnected = viewModel.isServerLibrary && !catalogState.isOffline
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = isTv),
@@ -85,7 +81,6 @@ internal fun DetailsSheet(
                     ),
                 )
                 Note(joinMetadataFields(title.folder, if (title.fileTitle.isEmpty()) "" else "${title.fileTitle}.${title.format}"))
-                if (title.source.isNotEmpty()) Note(stringResource(R.string.details_matched_by, title.source))
             }
             Action(
                 label =
@@ -141,7 +136,7 @@ internal fun DetailsSheet(
                 }
             }
             if (download == null) {
-                if (isOnline) {
+                if (isServerConnected) {
                     Action(
                         label = stringResource(R.string.download_action),
                         modifier = Modifier.fillMaxWidth(),
@@ -152,7 +147,7 @@ internal fun DetailsSheet(
             } else {
                 if (download.hasFailed) {
                     Note(stringResource(R.string.download_failed))
-                    if (isOnline) {
+                    if (isServerConnected) {
                         Action(
                             label = stringResource(R.string.download_retry),
                             modifier = Modifier.fillMaxWidth(),
@@ -174,40 +169,6 @@ internal fun DetailsSheet(
             }
             if (title.overview.isNotEmpty()) {
                 Label(title.overview, Modifier.then(if (LocalIsTv.current) Modifier.focusable() else Modifier))
-            }
-            if (isOnline && !isMatchingMetadata) {
-                Action(
-                    label = stringResource(R.string.details_match_metadata),
-                    modifier = Modifier.fillMaxWidth(),
-                    secondaryColor = Slate,
-                ) { isMatchingMetadata = true }
-            }
-            if (isMatchingMetadata) {
-                val lookupQueuedMessage = stringResource(R.string.details_lookup_queued)
-                val localOnlyQueuedMessage = stringResource(R.string.details_local_only_queued)
-                Section(stringResource(R.string.details_match_metadata))
-                Note(stringResource(R.string.details_match_note))
-                Input(
-                    value = lookupQuery,
-                    hint = stringResource(if (title.isMusic) R.string.details_match_hint_music else R.string.details_match_hint_video),
-                ) { lookupQuery = it }
-                Action(stringResource(R.string.details_look_up), Modifier.fillMaxWidth(), isPrimary = true) {
-                    viewModel.updateServerRoute(
-                        route = "lookup/" + title.id,
-                        requestBody = JSONObject().put("Query", lookupQuery.trim()),
-                        successMessage = lookupQueuedMessage,
-                        onComplete = onDismiss,
-                    )
-                }
-                Note(stringResource(R.string.details_local_only_note))
-                Action(stringResource(R.string.details_local_only), Modifier.fillMaxWidth(), secondaryColor = Slate) {
-                    viewModel.updateServerRoute(
-                        route = "lookup/" + title.id,
-                        requestBody = JSONObject().put("LocalOnly", true),
-                        successMessage = localOnlyQueuedMessage,
-                        onComplete = onDismiss,
-                    )
-                }
             }
         }
         if (isTv && (playbackController == null || playbackController.isReady)) {

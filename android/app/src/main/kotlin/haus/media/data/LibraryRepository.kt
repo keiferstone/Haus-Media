@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import haus.media.R
 import haus.media.model.DOWNLOADS_ENDPOINT
 import haus.media.model.ProgressConflict
@@ -18,8 +20,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import androidx.core.net.toUri
-import androidx.core.content.edit
+import java.security.MessageDigest
 
 internal class AccessEndedIOException : IOException()
 
@@ -97,10 +98,11 @@ internal class LibraryRepository(
         deviceName: String,
         deviceToken: String,
         isCancelled: Boolean = false,
-    ): String = withContext(Dispatchers.IO) {
-        val requestBody = JSONObject().put("name", deviceName).put("token", deviceToken).put("cancel", isCancelled)
-        JSONObject(executeRequest(serverRootUrl + "connect", requestBody, "POST")).getString("state")
-    }
+    ): String =
+        withContext(Dispatchers.IO) {
+            val requestBody = JSONObject().put("name", deviceName).put("token", deviceToken).put("cancel", isCancelled)
+            JSONObject(executeRequest(serverRootUrl + "connect", requestBody, "POST")).getString("state")
+        }
 
     private fun buildSampleTitle(sampleIndex: Int) =
         Title(
@@ -279,18 +281,11 @@ internal class LibraryRepository(
     suspend fun fetchMetadataSettings(libraryEndpoint: String) =
         withContext(libraryIoDispatcher) { JSONObject(executeRequest(libraryEndpoint + "settings")) }
 
-    suspend fun updateServerRoute(
+    suspend fun updateMetadataSettings(
         libraryEndpoint: String,
-        route: String,
         requestBody: JSONObject,
     ) = withContext(libraryIoDispatcher) {
-        val serverRoute =
-            if (route.startsWith("lookup/")) {
-                "lookup/" + LibraryTitleIds(libraryEndpoint).serverId(route.removePrefix("lookup/"))
-            } else {
-                route
-            }
-        executeRequest(libraryEndpoint + serverRoute, requestBody)
+        executeRequest(libraryEndpoint + "settings", requestBody)
         clearArtworkCache()
     }
 
@@ -299,35 +294,51 @@ internal class LibraryRepository(
         title: Title,
     ): Bitmap? =
         withContext(imageDecodeDispatcher) {
-            val storedArtwork = downloadStore.artworkFile(title.id).takeIf { libraryEndpoint != SAMPLE_ENDPOINT && it.isFile }
-            if (libraryEndpoint != SAMPLE_ENDPOINT &&
-                storedArtwork == null &&
-                (libraryEndpoint == DOWNLOADS_ENDPOINT || title.artworkPath.isEmpty())
-            ) {
-                return@withContext null
-            }
-            val cacheKey = title.id + ":" + title.artworkPath
+            if (libraryEndpoint != SAMPLE_ENDPOINT && title.artworkPath.isEmpty()) return@withContext null
+            val cacheKey = title.artworkCacheKey
             artworkCache.get(cacheKey)?.let { return@withContext it }
             try {
                 val bitmap =
                     if (libraryEndpoint == SAMPLE_ENDPOINT) {
                         context.assets.open("sample/scene${title.id}.jpg").use { BitmapFactory.decodeStream(it) }
-                    } else if (storedArtwork != null) {
-                        BitmapFactory.decodeFile(storedArtwork.path)
+                    } else if (title.framePosition > 0) {
+                        val preview = if (libraryEndpoint == DOWNLOADS_ENDPOINT) null else loadServerArtwork(libraryEndpoint, title.id)
+                        preview ?: return@withContext downloadedArtwork(title.id)
                     } else {
-                        val serverId = LibraryTitleIds(libraryEndpoint).serverId(title.id)
-                        val connection = openConnection(libraryEndpoint + "art/$serverId")
-                        try {
-                            if (connection.responseCode != 200) return@withContext null
-                            connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                        } finally {
-                            connection.disconnect()
+                        val saved = downloadStore.artworkFile(title.id)
+                        // A download may still have the old cover after the server rebuilds its index.
+                        val bytes = if (saved.isFile) saved.readBytes() else null
+                        if (bytes != null && MessageDigest.getInstance("SHA-256").digest(bytes).toHexString() == title.artworkPath) {
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        } else if (libraryEndpoint == DOWNLOADS_ENDPOINT) {
+                            null
+                        } else {
+                            loadServerArtwork(libraryEndpoint, title.id)
                         }
                     }
                 ensureActive()
                 bitmap?.also { artworkCache.put(cacheKey, it) }
             } catch (_: IOException) {
-                null
+                if (title.framePosition > 0) downloadedArtwork(title.id) else null
             }
         }
+
+    private fun downloadedArtwork(titleId: String): Bitmap? {
+        val file = downloadStore.artworkFile(titleId)
+        return if (file.isFile) BitmapFactory.decodeFile(file.path) else null
+    }
+
+    private fun loadServerArtwork(
+        libraryEndpoint: String,
+        titleId: String,
+    ): Bitmap? {
+        val serverId = LibraryTitleIds(libraryEndpoint).serverId(titleId)
+        val connection = openConnection(libraryEndpoint + "art/$serverId")
+        return try {
+            if (connection.responseCode != 200) return null
+            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } finally {
+            connection.disconnect()
+        }
+    }
 }

@@ -1,5 +1,5 @@
 Haus Media privacy policy
-Effective December 30, 2026
+Effective January 1, 2027
 
 Haus Media is a free player for your own media. No Haus Media account is required. The app contains no advertising, purchases or analytics SDK. The developer does not operate a central library or collect your playback history.
 
@@ -14,13 +14,14 @@ Starting in v1.1.0, the welcome screen searches for nearby servers over the loca
 Server dashboard in v1.1.0
 The first administrator creates a local password. The server stores a salted password hash and device approvals, including names, local addresses, last activity and credential hashes. Pending requests expire after five minutes. A browser session cookie lasts up to 30 days or until sign-out or a server restart. Approval is required by default. If the administrator selects “Allow all LAN devices”, any device on the local network can access media and change shared settings without approval. Guest entries expire after a day of inactivity, a restart or switching back to “Require approval”.
 
-Optional services
-Online metadata, artwork downloads and automatic matching start off on a new server. Any connected user can enable them for the entire library. When enabled, the server can send title, year, artist, album, series or book search terms derived from tags, filenames, folders or corrections to TMDB, MusicBrainz or Open Library. Artwork requests can also reach Cover Art Archive and Internet Archive. These services receive the server's network address and apply their own privacy policies. Lookup requests exclude media files, playback history and device credentials.
+Library metadata
+The server reads metadata from filenames, embedded tags and local NFO files. It uses nearby images, embedded covers and video frames for artwork. It processes these files locally without contacting external metadata services. Settings apply to everyone using the server. Previously downloaded media can retain its saved details and artwork. Older servers may still send search terms to external services if you enabled that feature. Update the server to use local files exclusively.
 
+Casting
 Opening Cast searches the local network for receiver names and addresses. When you choose a device and play a title, your phone relays the stream to that receiver. Playback can continue in the background. The receiver and its services may process media and usage information under their own policies.
 
 Retention and control
-Settings → Forget server removes saved connection details from this device and cancels unfinished downloads. Finished downloads remain playable locally and no longer sync, even if you reconnect. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and match settings, or revoke individual devices in the v1.1.0 dashboard. Forgetting a server locally leaves its approval on the server until revoked. Turning off online lookups in Library metadata cancels requests and rebuilds results locally. Local corrections remain. Clearing local caches does not delete records held by external providers.
+Settings → Forget server removes saved connection details from this device and cancels unfinished downloads. Finished downloads remain playable locally and no longer sync, even if you reconnect. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and metadata settings, or revoke individual devices in the v1.1.0 dashboard. Forgetting a server locally leaves its approval on the server until revoked.
 
 Contact
 For privacy questions, contact Haus Media at appsbykeif@gmail.com. Do not send credentials or private media. Support messages are used to respond to your request. Ask us to delete your correspondence when support is complete.

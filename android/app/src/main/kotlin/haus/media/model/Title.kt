@@ -27,8 +27,8 @@ internal data class Title(
     val genre: String = "",
     val track: String = "",
     val overview: String = "",
-    val source: String = "",
     val artworkPath: String = "",
+    val framePosition: Long = 0,
     val isAudio: Boolean = false,
     val position: Long = 0,
     val duration: Long = 0,
@@ -36,11 +36,11 @@ internal data class Title(
     val version: Long = 0,
     val size: Long = 0,
 ) {
+    val artworkCacheKey get() = "$id:$artworkPath:$framePosition"
     val searchableText =
         listOf(category, folder, name, fileTitle, artist, album, genre, year)
             .joinToString(" ")
             .lowercase(Locale.ROOT)
-    val isMusic get() = isAudio && !category.contains("book", true) && format != "m4b"
 }
 
 internal fun JSONObject.toTitle() =
@@ -57,8 +57,8 @@ internal fun JSONObject.toTitle() =
         genre = optString("Genre"),
         track = optString("Track"),
         overview = optString("Overview"),
-        source = optString("Source"),
         artworkPath = optString("Art"),
+        framePosition = optLong("FramePosition"),
         isAudio = optBoolean("Audio"),
         position = optLong("Position"),
         duration = optLong("Duration"),
@@ -81,8 +81,8 @@ internal fun Title.toJson() =
         .put("Genre", genre)
         .put("Track", track)
         .put("Overview", overview)
-        .put("Source", source)
         .put("Art", artworkPath)
+        .put("FramePosition", framePosition)
         .put("Audio", isAudio)
         .put("Position", position)
         .put("Duration", duration)

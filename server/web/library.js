@@ -176,7 +176,7 @@ function artwork(box, item, lazy = false) {
     img.alt = '';
     if (lazy) img.loading = 'lazy';
     img.onerror = () => img.remove();
-    img.src = 'api/art/' + item.ID;
+    img.src = 'api/art/' + item.ID + '?v=' + item.Version;
     box.append(img);
 }
 

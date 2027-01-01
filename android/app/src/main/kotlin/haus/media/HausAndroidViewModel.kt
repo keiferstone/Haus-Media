@@ -6,6 +6,7 @@ import android.net.Network
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.runtime.*
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import haus.media.data.AccessEndedIOException
@@ -23,7 +24,6 @@ import org.json.JSONObject
 import org.videolan.libvlc.RendererItem
 import java.io.IOException
 import java.security.SecureRandom
-import androidx.core.content.edit
 import kotlin.time.Duration.Companion.milliseconds
 
 internal class HausAndroidViewModel(
@@ -163,7 +163,7 @@ internal class HausAndroidViewModel(
                         return
                     }
                 }
-                 delay(2500.milliseconds)
+                delay(2500.milliseconds)
             }
             onStatusChanged("expired")
         } catch (exception: CancellationException) {
@@ -323,8 +323,7 @@ internal class HausAndroidViewModel(
         refresh()
     }
 
-    fun updateServerRoute(
-        route: String,
+    fun updateMetadataSettings(
         requestBody: JSONObject,
         successMessage: String,
         onComplete: () -> Unit,
@@ -332,7 +331,7 @@ internal class HausAndroidViewModel(
         val currentEndpoint = libraryEndpoint
         viewModelScope.launch {
             try {
-                libraryRepository.updateServerRoute(currentEndpoint, route, requestBody)
+                libraryRepository.updateMetadataSettings(currentEndpoint, requestBody)
                 if (currentEndpoint == libraryEndpoint) {
                     onComplete()
                     notifyUser(successMessage)

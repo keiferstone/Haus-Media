@@ -115,24 +115,13 @@
 
     <!-- Details sheet -->
     <string name="details_track">Track %1$s</string>
-    <string name="details_matched_by">Matched by %1$s</string>
     <string name="details_start_over">Start from beginning</string>
-    <string name="details_match_metadata">Match metadata</string>
-    <string name="details_match_note">Enable online lookups under Settings → Library metadata first. Leave blank to use tags and filename.</string>
-    <string name="details_match_hint_music">Artist | Album</string>
-    <string name="details_match_hint_video">Movie, series or book title</string>
-    <string name="details_look_up">Look up</string>
-    <string name="details_lookup_queued">Lookup queued. Refresh in a moment.</string>
-    <string name="details_local_only_note">Local only removes the online match and skips automatic matching for this file.</string>
-    <string name="details_local_only">Local only</string>
-    <string name="details_local_only_queued">Restoring local details. Refresh in a moment.</string>
 
     <!-- Settings -->
     <string name="settings_sample_title">Sample library</string>
     <string name="settings_sample_description">These silent animations and their bookmarks stay on this device. Connect your own server to sync playback and manage metadata.</string>
     <string name="settings_section_library">Library</string>
     <string name="settings_library_metadata">Library metadata</string>
-    <string name="settings_refresh_library">Refresh library</string>
     <string name="settings_section_server">Server</string>
     <string name="settings_server_connection">Server connection</string>
     <string name="settings_forget_server">Forget server</string>
@@ -142,35 +131,27 @@
     <string name="settings_section_about">About</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_changed_elsewhere">Settings changed on another device. Reopen settings.</string>
-    <string name="settings_request_failed">Request failed. Check the server and online settings.</string>
+    <string name="settings_request_failed">Could not save metadata settings. Check your server connection.</string>
 
     <!-- Metadata settings -->
     <string name="metadata_unavailable">Metadata settings unavailable. Check the server version and connection.</string>
     <string name="metadata_loading">Loading settings…</string>
     <string name="metadata_saved">Settings saved. Refresh the library as indexing progresses.</string>
-    <string name="metadata_intro">These settings apply to everyone on this server. Hold a title to see details or correct a match.</string>
-    <string name="metadata_status_busy">Indexing · %1$d files processed</string>
-    <string name="metadata_status_idle">Last scan · %1$d files processed</string>
+    <string name="metadata_intro">The server reads metadata and artwork from local files only. These settings apply to everyone using this library.</string>
+    <plurals name="metadata_status_busy">
+        <item quantity="one">Indexing · %1$d file processed</item>
+        <item quantity="other">Indexing · %1$d files processed</item>
+    </plurals>
+    <plurals name="metadata_status_idle">
+        <item quantity="one">Last scan · %1$d file processed</item>
+        <item quantity="other">Last scan · %1$d files processed</item>
+    </plurals>
     <string name="metadata_ffmpeg_note">Install FFmpeg and FFprobe on Ubuntu for artwork and file tags.</string>
     <string name="metadata_section_local">Local files</string>
     <string name="metadata_option_embedded">Read embedded tags and NFO files</string>
     <string name="metadata_option_local_art">Use local and embedded artwork</string>
     <string name="metadata_option_frames">Generate video thumbnails</string>
-    <string name="metadata_section_online">Online providers</string>
-    <string name="metadata_online_note">Lookups send titles, years, artists, albums or series names to external providers. Names may come from files and folders. Media files and playback history stay on your network.</string>
-    <string name="metadata_option_online">Allow online lookups</string>
-    <string name="metadata_option_downloads">Download missing artwork</string>
-    <string name="metadata_option_automatic">Automatically match music and video</string>
-    <string name="metadata_automatic_note">With automatic matching off, hold a title to request a lookup. Books are always manual. Turning off lookups clears online results and rebuilds local metadata.</string>
-    <string name="metadata_tmdb_token_note">Movies and TV require a TMDB read token on the server.</string>
     <string name="metadata_refresh">Refresh metadata and artwork</string>
-    <string name="metadata_clear_and_offline">Clear caches and go offline</string>
-    <string name="metadata_section_credits">Credits</string>
-    <string name="metadata_credits_list">MusicBrainz · Cover Art Archive · Open Library</string>
-    <string name="metadata_tmdb_description">TMDB</string>
-    <string name="metadata_tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
-    <string name="metadata_clear_title">Clear metadata and artwork?</string>
-    <string name="metadata_clear_body">This turns off online lookups and rebuilds local results. Media and playback progress are preserved.</string>
 
     <!-- Device label suffixes -->
     <string name="device_suffix_tv">" (TV)"</string>

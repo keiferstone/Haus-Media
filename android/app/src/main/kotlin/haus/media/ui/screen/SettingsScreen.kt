@@ -28,10 +28,6 @@ internal fun SettingsScreen(
         } else {
             Section(stringResource(R.string.settings_section_library))
             Action(stringResource(R.string.settings_library_metadata), Modifier.fillMaxWidth()) { onNavigate(Routes.METADATA) }
-            Action(stringResource(R.string.settings_refresh_library), Modifier.fillMaxWidth()) {
-                viewModel.refresh()
-                onBack()
-            }
             Section(stringResource(R.string.settings_section_server))
             Label(viewModel.libraryEndpoint.substringBefore("/device/"), color = Muted)
             Action(stringResource(R.string.settings_server_connection), Modifier.fillMaxWidth()) { onNavigate(Routes.CONNECT) }

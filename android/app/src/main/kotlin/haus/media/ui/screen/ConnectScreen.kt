@@ -1,7 +1,6 @@
 package haus.media.ui.screen
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -14,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import haus.media.HausAndroidViewModel
@@ -30,7 +30,6 @@ import haus.media.ui.theme.MobileGap
 import haus.media.ui.theme.MobileMargin
 import haus.media.ui.theme.Muted
 import haus.media.ui.theme.Steel
-import androidx.core.net.toUri
 
 @Composable
 internal fun ConnectScreen(
@@ -118,9 +117,14 @@ internal fun ConnectScreen(
                 if (!isTv && (connectionState == "pending" || connectionState == "setup")) {
                     val fallbackMessage = stringResource(R.string.connect_open_dashboard_fallback, dashboardUrl)
                     Action(stringResource(R.string.connect_open_dashboard), Modifier.fillMaxWidth(), isPrimary = true) {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,
-                            dashboardUrl.toUri())) }
-                            .onFailure { viewModel.notifyUser(fallbackMessage) }
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    dashboardUrl.toUri(),
+                                ),
+                            )
+                        }.onFailure { viewModel.notifyUser(fallbackMessage) }
                     }
                 }
                 Action(stringResource(R.string.connect_back_to_servers), Modifier.fillMaxWidth()) { selectedServerAddress = "" }

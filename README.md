@@ -157,27 +157,15 @@ ffmpeg -version
 ffprobe -version
 ```
 
-Go to **Settings → Library metadata** on either device. Settings affect every connected client. The server processes files in the background and caches results beside the state file in `progress.json.metadata/`. On mobile, pull down from the top of the results grid to refresh, or use **Settings → Refresh library**. On TV, select **Refresh**. The first pass can take several minutes or longer on a large collection. Playback and existing bookmarks remain available.
+Go to **Settings → Library metadata** on either device. Settings affect every connected client. The server processes files in the background and caches results beside the state file in `progress.json.metadata/`. On mobile, pull down from the top of the results grid to refresh. On TV, select **Refresh**. The first pass can take several minutes or longer on a large collection. Playback and existing bookmarks remain available.
 
-- **Local by default.** FFprobe reads titles, artists, albums, genres, years and track numbers. The server also reads matching XML `.nfo` sidecars, `movie.nfo` and `album.nfo`. Title-specific images, local covers such as `poster.jpg`, `folder.jpg` or `cover.png`, and embedded artwork take priority over downloads. When no cover is available, FFmpeg extracts a video frame at 1:30, falling back to the start. Use **Refresh metadata and artwork** to regenerate existing cached thumbnails.
-- **Online lookups are off by default.** Enable them and save to permit manual matching. Hold a card or the remote's center button, select **Match**, and enter a title, series name or `Artist | Album`. Select **Local only** to clear an incorrect match and exclude that file from future automatic matching. Refresh the library after a lookup.
-- **Automatic matching and artwork downloads are separate choices.** Automatic mode queries music releases and video titles. Lookups may send titles, years, album and artist names derived from tags, filenames or folders. Artwork requests use provider IDs or image paths. Media files, device credentials and bookmarks are excluded. Any connected client can change these shared settings.
-- **Turning online access off** cancels active lookups and rebuilds the cache locally. **Clear caches and go offline** does this even when already offline. Per-file correction choices persist. **Refresh metadata and artwork** rebuilds the cache using the current switches and can repeat automatic lookups. Use this after editing an existing sidecar, installing FFmpeg or changing provider credentials. Manual matches can require a new lookup after a rebuild.
+The server builds the library from local files only. Filenames supply fallback titles. No external API key or metadata service is needed.
 
-| Provider | Use |
-| --- | --- |
-| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) and [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive) | Album and artist matching, release year and cover. Use embedded tags or a Music/Artist/Album layout |
-| [Open Library](https://openlibrary.org/developers/api) | Individual book lookups only. Results describe the book and may differ from the audiobook edition |
-| [TMDB](https://developer.themoviedb.org/docs/faq) | Movie and series details, posters and episode stills. Use a series folder and S01E02-style filenames for episodes |
+- **Read embedded tags and NFO files** uses FFprobe to read titles, artists, albums, genres, years and track numbers. A matching `Film.nfo` beside `Film.mp4`, or a shared `movie.nfo`, can supply missing fields and a plot. For audio, `album.nfo` can fill in missing album details.
+- **Use local and embedded artwork** looks for images beside the media, including `Film.jpg`, `Film-poster.jpg`, `poster.jpg`, `cover.png` and `folder.jpg`, then checks for embedded covers.
+- **Generate video thumbnails** uses FFmpeg when a video lacks artwork. Unplayed videos use the frame at 1:00, or the beginning for shorter clips. Once you play a video, its thumbnail follows the last saved playback position. Finishing a video clears the resume point but keeps the last nonzero position for the preview. If that frame is unavailable, the server shows the default thumbnail. Local covers take priority.
 
-For TMDB, obtain an API Read Access Token for noncommercial use. Store it only on the server. For systemd, create a private file `~/.local/share/haus-media/providers.env` with permissions 600 and a line `HAUS_TMDB_TOKEN=your_read_token`. Run `systemctl --user edit haus-media` and add the following drop-in.
-
-```ini
-[Service]
-EnvironmentFile=%h/.local/share/haus-media/providers.env
-```
-
-Restart the service, then enable online access only if desired. Without a token, video matching stays local. This product uses the TMDB API but is not endorsed or certified by TMDB. See Settings → Library metadata → Credits for provider attribution.
+Choose **Save** to apply changes. Use **Refresh metadata and artwork** after editing an existing sidecar or installing FFmpeg. This rebuilds the server cache without changing media files or playback progress. Existing offline downloads can retain their saved metadata.
 
 ## Ubuntu deployment
 
@@ -230,7 +218,7 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 | `server/web.go`, `server/web/` | Embedded browser library and player |
 | `server/access.go`, `server/dashboard.*`, `server/discovery.go` | LAN access, administrator login, device approval and mDNS |
 | `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
-| `server/metadata.go`, `server/providers.go` | Local extraction, cache, settings and opt-in providers |
+| `server/metadata.go` | Local metadata extraction, thumbnails, cache and settings |
 | `server/main_test.go`, `server/metadata_test.go` | File discovery, authorization, seeking, restart and handoff tests |
 | `android/app/src/main/kotlin/haus/media/` | Shared data and playback, Compose screens, phone and TV themes, Cast service and discovery |
 | `android/app/src/test/`, `android/app/src/androidTest/` | JVM tests and emulator UI tests |

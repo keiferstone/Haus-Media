@@ -18,10 +18,11 @@ import (
 )
 
 type Bookmark struct {
-	Position int64
-	Duration int64
-	Version  int64
-	Updated  int64
+	LastFrame int64 `json:",omitempty"`
+	Position  int64
+	Duration  int64
+	Version   int64
+	Updated   int64
 }
 
 type Item struct {
@@ -32,7 +33,22 @@ type Item struct {
 	path                                string
 	Size                                int64
 	Bookmark
+	frameSource   string
+	FramePosition int64 `json:",omitempty"`
 }
+
+// A completed title has no resume point, but can still have a preview.
+func (i Item) withBookmark(b Bookmark) Item {
+	i.Bookmark = b
+	if i.frameSource != "" {
+		i.FramePosition = b.Position
+		if i.FramePosition == 0 {
+			i.FramePosition = b.LastFrame
+		}
+	}
+	return i
+}
+
 type Library struct {
 	sync.RWMutex
 	items map[string]Item
@@ -132,8 +148,7 @@ func (l *Library) list(w http.ResponseWriter, r *http.Request) {
 	l.RLock()
 	out := make([]Item, 0, len(l.items))
 	for id, item := range l.items {
-		item.Bookmark = l.marks[id]
-		out = append(out, item)
+		out = append(out, item.withBookmark(l.marks[id]))
 	}
 	l.RUnlock()
 	sort.Slice(out, func(i, j int) bool {
@@ -159,6 +174,18 @@ func (l *Library) save(w http.ResponseWriter, r *http.Request) {
 	if old.Version != b.Version {
 		http.Error(w, "Playback changed on another device", 409)
 		return
+	}
+	// Never trust a client-supplied preview offset. Preserve the previous
+	// nonzero position when a player clears its bookmark on completion.
+	b.LastFrame = 0
+	if !l.items[id].Audio && b.Position == 0 {
+		b.LastFrame = old.Position
+		if b.LastFrame == 0 {
+			b.LastFrame = old.LastFrame
+		}
+		if b.LastFrame > b.Duration {
+			b.LastFrame = 0
+		}
 	}
 	b.Version++
 	b.Updated = time.Now().UnixMilli()
@@ -220,7 +247,7 @@ func (l *Library) routes() http.Handler {
 		id := r.PathValue("id")
 		l.RLock()
 		item, ok := l.items[id]
-		item.Bookmark = l.marks[id]
+		item = item.withBookmark(l.marks[id])
 		l.RUnlock()
 		if !ok {
 			http.NotFound(w, r)

@@ -26,38 +26,33 @@ type Details struct {
 	Genre    string `json:",omitempty"`
 	Overview string `json:",omitempty"`
 	Art      string `json:",omitempty"`
-	Source   string `json:",omitempty"`
 }
 type options struct {
-	Embedded, LocalArt, Frames, Online, Downloads, Automatic bool
-	Revision                                                 int64
-}
-type correction struct {
-	Query     string
-	LocalOnly bool
+	Embedded, LocalArt, Frames bool
+	Revision                   int64
 }
 type record struct {
 	Details
 	Name, Stamp string
+	Generated   bool `json:",omitempty"`
 }
 type metadata struct {
 	l   *Library
 	dir string
-	// Changes to consent cancel work and invalidate the previous generation.
+	// Changes to settings cancel work and invalidate the previous generation.
 	mu      sync.Mutex
 	opts    options
 	ctx     context.Context
 	cancel  context.CancelFunc
 	pending chan struct{}
-	jobs    chan string
 	busy    bool
 	done    int
-	client  *http.Client
-	last    time.Time
+	frames  frameCache
+	extract func(context.Context, string, string) []byte
 }
 
 func (l *Library) startMetadata() error {
-	m := &metadata{l: l, dir: l.file + ".metadata", opts: options{Embedded: true, LocalArt: true, Frames: true}, pending: make(chan struct{}, 1), jobs: make(chan string, 32), client: providerClient()}
+	m := &metadata{extract: extractImage, l: l, dir: l.file + ".metadata", opts: options{Embedded: true, LocalArt: true, Frames: true}, pending: make(chan struct{}, 1)}
 	if err := os.MkdirAll(m.dir, 0700); err != nil {
 		return err
 	}
@@ -81,59 +76,49 @@ func (m *metadata) schedule() {
 	}
 }
 func (m *metadata) run() {
-	for {
-		select {
-		case id := <-m.jobs:
-			m.process(id, true)
-		case <-m.pending:
+	for range m.pending {
+		m.mu.Lock()
+		ctx := m.ctx
+		m.busy = true
+		m.done = 0
+		m.mu.Unlock()
+		m.l.RLock()
+		ids := make([]string, 0, len(m.l.items))
+		for id := range m.l.items {
+			ids = append(ids, id)
+		}
+		sort.Slice(ids, func(i, j int) bool {
+			a, b := m.l.items[ids[i]], m.l.items[ids[j]]
+			return a.Folder+"/"+a.FileTitle < b.Folder+"/"+b.FileTitle
+		})
+		m.l.RUnlock()
+		// Populate the first screen in every category before working through large albums.
+		m.l.RLock()
+		counts := make(map[string]int)
+		var first, rest []string
+		for _, id := range ids {
+			category := m.l.items[id].Category
+			counts[category]++
+			if counts[category] <= 16 {
+				first = append(first, id)
+			} else {
+				rest = append(rest, id)
+			}
+		}
+		m.l.RUnlock()
+		ids = append(first, rest...)
+		for _, id := range ids {
+			if ctx.Err() != nil {
+				break
+			}
+			m.process(id)
 			m.mu.Lock()
-			ctx := m.ctx
-			m.busy = true
-			m.done = 0
-			m.mu.Unlock()
-			m.l.RLock()
-			ids := make([]string, 0, len(m.l.items))
-			for id := range m.l.items {
-				ids = append(ids, id)
-			}
-			sort.Slice(ids, func(i, j int) bool {
-				a, b := m.l.items[ids[i]], m.l.items[ids[j]]
-				return a.Folder+"/"+a.FileTitle < b.Folder+"/"+b.FileTitle
-			})
-			m.l.RUnlock()
-			// Populate the first screen in every category before working through large albums.
-			m.l.RLock()
-			counts := make(map[string]int)
-			var first, rest []string
-			for _, id := range ids {
-				category := m.l.items[id].Category
-				counts[category]++
-				if counts[category] <= 16 {
-					first = append(first, id)
-				} else {
-					rest = append(rest, id)
-				}
-			}
-			m.l.RUnlock()
-			ids = append(first, rest...)
-			for _, id := range ids {
-				if ctx.Err() != nil {
-					break
-				}
-				select {
-				case job := <-m.jobs:
-					m.process(job, true)
-				default:
-				}
-				m.process(id, false)
-				m.mu.Lock()
-				m.done++
-				m.mu.Unlock()
-			}
-			m.mu.Lock()
-			m.busy = false
+			m.done++
 			m.mu.Unlock()
 		}
+		m.mu.Lock()
+		m.busy = false
+		m.mu.Unlock()
 	}
 }
 func atomicFile(path string, data []byte) error {
@@ -150,14 +135,14 @@ func (m *metadata) routes(mux *http.ServeMux) {
 		_, ff := exec.LookPath("ffmpeg")
 		json.NewEncoder(w).Encode(struct {
 			options
-			Busy, Probe, FFmpeg, TMDB bool
-			Processed                 int
-		}{m.opts, m.busy, probe == nil, ff == nil, os.Getenv("HAUS_TMDB_TOKEN") != "", m.done})
+			Busy, Probe, FFmpeg bool
+			Processed           int
+		}{m.opts, m.busy, probe == nil, ff == nil, m.done})
 	})
 	mux.HandleFunc("PUT /settings", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			options
-			Refresh, Clear bool
+			Refresh bool
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil {
 			http.Error(w, "Invalid settings", 400)
@@ -169,16 +154,7 @@ func (m *metadata) routes(mux *http.ServeMux) {
 			http.Error(w, "Settings changed. Reopen settings.", 409)
 			return
 		}
-		if !req.Online {
-			req.Downloads = false
-			req.Automatic = false
-		}
-		if req.Clear {
-			req.Online = false
-			req.Downloads = false
-			req.Automatic = false
-		}
-		if req.options != m.opts || req.Clear || req.Refresh {
+		if req.options != m.opts || req.Refresh {
 			req.Revision++
 			data, _ := json.Marshal(req.options)
 			if atomicFile(filepath.Join(m.dir, "settings.json"), data) != nil {
@@ -188,15 +164,10 @@ func (m *metadata) routes(mux *http.ServeMux) {
 			m.cancel()
 			m.ctx, m.cancel = context.WithCancel(context.Background())
 			m.opts = req.options
-			for len(m.jobs) > 0 {
-				select {
-				case <-m.jobs:
-				default:
-				}
-			}
 			m.l.Lock()
 			for id, i := range m.l.items {
 				i.Details = Details{}
+				i.frameSource = ""
 				i.Title = i.FileTitle
 				m.l.items[id] = i
 			}
@@ -215,53 +186,26 @@ func (m *metadata) routes(mux *http.ServeMux) {
 		}
 		json.NewEncoder(w).Encode(m.opts)
 	})
-	mux.HandleFunc("PUT /lookup/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var fix correction
-		if r.ContentLength != 0 && json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&fix) != nil {
-			http.Error(w, "Invalid query", 400)
-			return
-		}
-		fix.Query = tidy(fix.Query, 140)
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if !m.opts.Online && !fix.LocalOnly {
-			http.Error(w, "Online metadata disabled", 403)
-			return
-		}
-		id := r.PathValue("id")
-		m.l.RLock()
-		_, ok := m.l.items[id]
-		m.l.RUnlock()
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		if len(m.jobs) == cap(m.jobs) {
-			http.Error(w, "Busy", 429)
-			return
-		}
-		data, _ := json.Marshal(fix)
-		if atomicFile(filepath.Join(m.dir, "fix-"+id+".json"), data) != nil {
-			http.Error(w, "Save failed", 500)
-			return
-		}
-		select {
-		case m.jobs <- id:
-			json.NewEncoder(w).Encode(struct{ Queued bool }{true})
-		default:
-			http.Error(w, "Busy", 429)
-		}
-	})
 	mux.HandleFunc("GET /art/{id}", func(w http.ResponseWriter, r *http.Request) {
 		m.l.RLock()
-		art := m.l.items[r.PathValue("id")].Art
+		id := r.PathValue("id")
+		item := m.l.items[id].withBookmark(m.l.marks[id])
 		m.l.RUnlock()
-		if art == "" {
+		if item.Art == "" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "image/jpeg")
-		http.ServeFile(w, r, filepath.Join(m.dir, "art-"+art+".jpg"))
+		if item.FramePosition > 0 && item.FramePosition != defaultFrameMillis {
+			m.mu.Lock()
+			ctx := m.ctx
+			m.mu.Unlock()
+			if data := m.frames.get(ctx, r.Context(), item, m.extract); len(data) > 0 {
+				w.Write(data)
+				return
+			}
+		}
+		http.ServeFile(w, r, filepath.Join(m.dir, "art-"+item.Art+".jpg"))
 	})
 }
 func hash(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
@@ -281,7 +225,7 @@ func firstFile(dir string, names ...string) string {
 	}
 	return ""
 }
-func (m *metadata) process(id string, manual bool) {
+func (m *metadata) process(id string) {
 	m.mu.Lock()
 	opts, ctx := m.opts, m.ctx
 	m.mu.Unlock()
@@ -298,16 +242,16 @@ func (m *metadata) process(id string, manual bool) {
 	if err != nil {
 		return
 	}
-	var fix correction
-	if data, err := os.ReadFile(filepath.Join(m.dir, "fix-"+id+".json")); err == nil {
-		_ = json.Unmarshal(data, &fix)
+	// A separate stamp prevents previously matched records from entering the local index.
+	stamp := hash(fmt.Sprint("local-v1:", fileStamp(i.path), info.ModTime().UnixNano(), opts))
+	if opts.Frames && !i.Audio {
+		stamp = hash(fmt.Sprint(stamp, defaultFrameMillis))
 	}
-	stamp := hash(fmt.Sprint(fileStamp(i.path), info.ModTime().UnixNano(), opts, fix, os.Getenv("HAUS_TMDB_TOKEN") != ""))
 	path := filepath.Join(m.dir, "item-"+id+".json")
 	var rec record
 	data, _ := os.ReadFile(path)
 	cached := json.Unmarshal(data, &rec) == nil && rec.Stamp == stamp
-	if !cached || manual {
+	if !cached {
 		if actual, e := filepath.EvalSymlinks(i.path); e != nil || actual != i.path {
 			return
 		}
@@ -333,19 +277,17 @@ func (m *metadata) process(id string, manual bool) {
 				}
 			}
 			if img := firstFile(dir, names...); img != "" {
-				rec.Art = m.thumbnail(ctx, img, "", nil)
+				rec.Art = m.thumbnail(ctx, img, "")
 			}
 			if rec.Art == "" && (attached || (i.Audio && !opts.Embedded)) {
-				rec.Art = m.thumbnail(ctx, i.path, "", nil)
+				rec.Art = m.thumbnail(ctx, i.path, "")
 			}
 		}
-		if opts.Online && !fix.LocalOnly && (manual || (opts.Automatic && !isBook(i))) {
-			m.lookup(ctx, opts, i, &rec, fix.Query)
-		}
 		if rec.Art == "" && opts.Frames && !i.Audio && ctx.Err() == nil {
-			rec.Art = m.thumbnail(ctx, i.path, "90", nil)
+			rec.Generated = true
+			rec.Art = m.thumbnail(ctx, i.path, frameSeek(defaultFrameMillis))
 			if rec.Art == "" {
-				rec.Art = m.thumbnail(ctx, i.path, "0", nil)
+				rec.Art = m.thumbnail(ctx, i.path, "0")
 			}
 		}
 	}
@@ -354,7 +296,7 @@ func (m *metadata) process(id string, manual bool) {
 	if ctx.Err() != nil {
 		return
 	}
-	if !cached || manual {
+	if !cached {
 		data, _ = json.Marshal(rec)
 		if err := atomicFile(path, data); err != nil {
 			log.Print(err)
@@ -370,6 +312,10 @@ func (m *metadata) process(id string, manual bool) {
 		i.Title = rec.Name
 	}
 	i.Details = rec.Details
+	i.frameSource = ""
+	if rec.Generated && rec.Art != "" {
+		i.frameSource = rec.Stamp
+	}
 	m.l.items[id] = i
 }
 func tidy(s string, n int) string {
@@ -449,25 +395,25 @@ func probe(parent context.Context, path string, r *record) bool {
 	}
 	return false
 }
-func (m *metadata) thumbnail(parent context.Context, path, seek string, stdin io.Reader) string {
+func extractImage(parent context.Context, path, seek string) []byte {
 	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 	defer cancel()
-	protocol := "file"
-	if stdin != nil {
-		protocol = "pipe"
-	}
-	args := []string{"-nostdin", "-v", "error", "-threads", "1", "-filter_threads", "1", "-protocol_whitelist", protocol}
-	if stdin != nil {
-		args = append(args, "-f", "image2pipe")
-	}
+	args := []string{"-nostdin", "-v", "error", "-threads", "1", "-filter_threads", "1", "-protocol_whitelist", "file"}
 	if seek != "" {
 		args = append(args, "-ss", seek)
 	}
 	args = append(args, "-i", path, "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=480:480:force_original_aspect_ratio=decrease", "-threads", "1", "-q:v", "4", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1")
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	cmd.Stdin = stdin
 	data, err := cmd.Output()
 	if err != nil || len(data) < 3 || data[0] != 255 || data[1] != 216 {
+		return nil
+	}
+	return data
+}
+
+func (m *metadata) thumbnail(parent context.Context, path, seek string) string {
+	data := m.extract(parent, path, seek)
+	if len(data) == 0 {
 		return ""
 	}
 	key := hash(string(data))

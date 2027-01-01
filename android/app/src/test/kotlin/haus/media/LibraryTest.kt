@@ -48,9 +48,6 @@ class LibraryTest {
         assertTrue(sampleTitles.matching("Music", "blue").isEmpty())
         assertEquals(listOf(movieTitle), sampleTitles.matching("All", "untagged"))
         assertEquals(listOf(movieTitle), sampleTitles.matching("All", "season"))
-        assertTrue(songTitle.isMusic)
-        assertFalse(songTitle.copy(format = "m4b").isMusic)
-        assertFalse(songTitle.copy(category = "Audiobooks").isMusic)
     }
 
     @Test fun offlineProgressAsksOnlyWhenBothSidesChanged() {
@@ -60,6 +57,12 @@ class LibraryTest {
         assertEquals(SyncAction.PUSH, reconcileProgress(Download(localTitle, isDirty = true), serverTitle.copy(version = 3)))
         assertEquals(SyncAction.ASK, reconcileProgress(Download(localTitle, isDirty = true), serverTitle))
         assertEquals(SyncAction.PULL, reconcileProgress(Download(localTitle, isDirty = true), serverTitle.copy(position = 5000)))
+    }
+
+    @Test fun previewChangesInvalidateOnlyGeneratedArtwork() {
+        val movie = movieTitle.copy(artworkPath = "cover")
+        assertEquals(movie.artworkCacheKey, movie.copy(position = 9000).artworkCacheKey)
+        assertNotEquals(movie.artworkCacheKey, movie.copy(framePosition = 9000).artworkCacheKey)
     }
 
     @Test fun downloadedFilter() {

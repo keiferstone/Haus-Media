@@ -1,6 +1,7 @@
 package haus.media.data
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
-import androidx.core.content.edit
 
 internal data class Download(
     // Position, duration, version and updated hold this device's progress.

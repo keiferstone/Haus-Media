@@ -33,7 +33,7 @@ internal fun Cover(
     contentScale: ContentScale = ContentScale.Fit,
 ) {
     val libraryEndpoint = viewModel.libraryEndpoint
-    val artworkBitmap by produceState<ImageBitmap?>(null, libraryEndpoint, title.id, title.artworkPath) {
+    val artworkBitmap by produceState<ImageBitmap?>(null, libraryEndpoint, title.artworkCacheKey) {
         value = null
         if (libraryEndpoint.isNotBlank()) {
             value = viewModel.libraryRepository.loadArtwork(libraryEndpoint, title)?.asImageBitmap()
