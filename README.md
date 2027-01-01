@@ -2,13 +2,15 @@
 
 Stream your own movies, shows, music and audiobooks from Ubuntu to Android phones and Android TV. One server keeps a shared playback history, so you can pause on one device and resume on another. The same APK runs on both devices and includes LibVLC. No separate VLC installation is needed.
 
-**Android and server 1.1.0** · Android 8+ · Go 1.26+ · Trusted home networks
+**Android 1.1.0 · Server 1.1.1** · Android 8+ · Go 1.26+ · Trusted home networks
 
 [Quick start](#quick-start) · [Android setup](#android-setup) · [Ubuntu deployment](#ubuntu-deployment) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
 ## Quick start
 
-Start from the repository root with Go installed. On Ubuntu, replace `/srv/media` with a readable media directory or a mounted network share. Use `hostname -I` to find the server's LAN address. Replace the example address below with yours.
+For Ubuntu x86-64 and ARM64, follow the [download and installation guide](https://keiferstone.github.io/Haus-Media/) or get the [latest server release](https://github.com/keiferstone/Haus-Media/releases/latest).
+
+To build from source, start from the repository root with Go installed. On Ubuntu, replace `/srv/media` with a readable media directory or a mounted network share. Use `hostname -I` to find the server's LAN address. Replace the example address below with yours.
 
 ```sh
 go version
@@ -195,7 +197,9 @@ Open the dashboard as described above. To start at boot and stay running after l
 
 Stop the service with `systemctl --user stop haus-media`. Back up `progress.json`, its metadata directory and `progress.json.access.json` privately. Replace the binary and run `systemctl --user start haus-media`. Keep the state path and mounts unchanged.
 
-**Upgrading to v1.1.0** requires updating the server and all clients together. Existing shared credentials stop working. Create a dashboard password and approve each installation. Progress and local metadata remain in place. Older clients cannot connect. For a forgotten administrator password, stop the service, move the access file to a private backup location, restart on an isolated network and set up access again. This clears all device approvals.
+**Server 1.1.0 to 1.1.1** keeps your approved devices, password and access mode. Keep the Android 1.1.0 apps. After restarting, reload the dashboard and sign in again.
+
+**Upgrading from server 0.5.1 to 1.1.x** requires updating the server and all clients together. Existing shared credentials stop working. Create a dashboard password and approve each installation. Progress and local metadata remain in place. Older clients cannot connect. For a forgotten administrator password, stop the service, move the access file to a private backup location, restart on an isolated network and set up access again. This clears all device approvals.
 
 ## Development
 
