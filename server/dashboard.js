@@ -1,6 +1,6 @@
 'use strict';
 const el = id => document.getElementById(id);
-let setup=false, openLAN=false, busy=false, signedIn=false;
+let setup=false, allLANDevicesAllowed=false, busy=false, signedIn=false;
 
 function showLogin(first) {
     setup=first;
@@ -41,7 +41,7 @@ function renderList(target,list,actions,empty) {
             b.textContent=action[0].toUpperCase()+action.slice(1);
             if (action!=='approve') b.className='secondary';
             b.onclick=()=>{
-                if (action==='revoke'&&!confirm('Revoke access for '+item.Name+'?'+(openLAN?' While open, this device can reconnect as a guest.':''))) return;
+                if (action==='revoke'&&!confirm('Revoke access for '+item.Name+'?'+(allLANDevicesAllowed?' This device can reconnect as a guest while all LAN devices are allowed.':''))) return;
                 update(action,{id});
             };
             buttons.append(b);
@@ -60,11 +60,11 @@ function render(data) {
     el('address').textContent=data.address;
     for (const key of ['video','audio']) el(key).textContent=data[key].toLocaleString();
     el('total').textContent=(data.video+data.audio).toLocaleString();
-    openLAN=data.open;
-    el('modeTitle').textContent=openLAN?'Open on LAN':'Approve device';
-    el('description').textContent=openLAN?'Anyone on this network can browse, stream and change shared library settings. Switching back blocks guest access.':'Choose this server in the app, then approve its request below. Approved devices stay connected.';
-    el('switch').textContent=openLAN?'Require approval':'Open on LAN';
-    el('guestGroup').hidden=!openLAN;
+    allLANDevicesAllowed=data.allLANDevicesAllowed;
+    el('modeTitle').textContent=allLANDevicesAllowed?'All LAN devices allowed':'Approve device';
+    el('description').textContent=allLANDevicesAllowed?'Anyone on this network can browse, stream and change shared library settings. Switching back blocks guest access.':'Choose this server in the app, then approve its request below. Approved devices stay connected.';
+    el('switch').textContent=allLANDevicesAllowed?'Require approval':'Allow all LAN devices';
+    el('guestGroup').hidden=!allLANDevicesAllowed;
     renderList('pending',data.pending,['approve','deny'],'No pending requests.');
     renderList('approved',data.devices,['revoke'],'No approved devices yet.');
     renderList('guests',data.guests,[],'No recent guests.');
@@ -119,7 +119,7 @@ el('auth').onsubmit=e=>{
     update(setup?'setup':'login',{password});
 };
 el('switch').onclick=()=>{
-    if (openLAN||confirm('Let everyone on this LAN access your library, change shared progress and edit metadata settings?')) update(openLAN?'restrict':'open');
+    if (allLANDevicesAllowed||confirm('Allow all devices on your local network to browse and stream media, update shared progress and change metadata settings without approval?')) update(allLANDevicesAllowed?'restrict':'allow-all-lan-devices');
 };
 el('logout').onclick=()=>update('logout');
 update();

@@ -117,6 +117,6 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 	l.RUnlock()
 	json.NewEncoder(w).Encode(map[string]any{
 		"server": name, "address": local.String(), "video": count - audio, "audio": audio,
-		"open": a.policy.Open, "pending": a.pending, "devices": a.policy.Devices, "guests": a.guests,
+		"allLANDevicesAllowed": a.policy.AllLANDevicesAllowed, "pending": a.pending, "devices": a.policy.Devices, "guests": a.guests,
 	})
 }

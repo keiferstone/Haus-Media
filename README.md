@@ -28,7 +28,7 @@ install -d -m 700 "$HOME/.local/share/haus-media"
 
 **Approve device** is the default. The dashboard lists approved devices and their last recorded activity. **Revoke** blocks subsequent requests. A stream already in progress may finish. Forgetting the server on a device clears local access only.
 
-**Open on LAN** lets anyone on the directly connected private network browse and stream files, update shared progress and change metadata settings. The dashboard still requires an administrator password. Guest access ends after 24 hours of inactivity or a server restart. Selecting **Require approval** immediately blocks new guest requests and preserves explicit approvals. Guests can reconnect while the LAN is open.
+**Allow all LAN devices** lets anyone on the directly connected private network browse and stream files, update shared progress and change metadata settings. The dashboard still requires an administrator password. Guest sessions expire after 24 hours of inactivity or a server restart. Guests can reconnect while **Allow all LAN devices** is enabled. Selecting **Require approval** immediately blocks new guest requests and preserves explicit approvals.
 
 Use HTTP only on trusted networks. Passwords, device credentials and media travel unencrypted. Restrict TCP 8098 to the home network and never forward it publicly. Keep request URLs private. The app discovers servers with mDNS over UDP 5353. Allow multicast between your phone, TV and server. Use a DHCP reservation to keep the address stable. Press Ctrl+C before installing the user service.
 

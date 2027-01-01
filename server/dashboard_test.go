@@ -68,7 +68,7 @@ func TestDeviceAccess(t *testing.T) {
 	call("POST", "/pair", nil, 404)
 	call("GET", "/0123456789ab/library", nil, 404)
 	connect(phone, "setup")
-	post("open", nil, 401)
+	post("allow-all-lan-devices", nil, 401)
 	post("setup", map[string]string{"password": "short"}, 400)
 	post("setup", password, 204)
 	if cookie == nil || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {
@@ -77,7 +77,7 @@ func TestDeviceAccess(t *testing.T) {
 	post("setup", password, 409)
 	connect(phone, "pending")
 	library(phone, 403)
-	if status := post("status", nil, 200); strings.Contains(status, phone) || !strings.Contains(status, hash(phone)) || !strings.Contains(status, "\"open\":false") {
+	if status := post("status", nil, 200); strings.Contains(status, phone) || !strings.Contains(status, hash(phone)) || !strings.Contains(status, "\"allLANDevicesAllowed\":false") {
 		t.Fatal("invalid dashboard state")
 	}
 	post("approve", id(phone), 200)
@@ -90,10 +90,10 @@ func TestDeviceAccess(t *testing.T) {
 	post("deny", id(tv), 200)
 	connect(tv, "denied")
 	post("logout", nil, 204)
-	post("open", nil, 401)
+	post("allow-all-lan-devices", nil, 401)
 	post("login", map[string]string{"password": "wrong-test-password"}, 401)
 	post("login", password, 204)
-	post("open", nil, 200)
+	post("allow-all-lan-devices", nil, 200)
 	guest := strings.Repeat("c", 64)
 	connect(guest, "allowed")
 	library(guest, 200)
@@ -122,7 +122,7 @@ func TestDeviceAccess(t *testing.T) {
 	library(phone, 200)
 	post("revoke", id(phone), 200)
 	library(phone, 403)
-	post("open", nil, 200)
+	post("allow-all-lan-devices", nil, 200)
 	restart()
 	connect(guest, "allowed")
 	post("restrict", nil, 200)

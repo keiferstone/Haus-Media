@@ -25,9 +25,9 @@ type device struct {
 	Seen    time.Time
 }
 type policy struct {
-	Salt, Verifier []byte
-	Open           bool
-	Devices        map[string]device
+	Salt, Verifier       []byte
+	AllLANDevicesAllowed bool `json:"Open"` // Preserve the existing on-disk setting.
+	Devices              map[string]device
 }
 type access struct {
 	sync.Mutex
@@ -183,10 +183,10 @@ func (a *access) change(action, id string) int {
 	next := a.policy
 	next.Devices = maps.Clone(next.Devices)
 	switch action {
-	case "open":
-		next.Open = true
+	case "allow-all-lan-devices":
+		next.AllLANDevicesAllowed = true
 	case "restrict":
-		next.Open = false
+		next.AllLANDevicesAllowed = false
 	case "approve", "deny":
 		d, ok := a.pending[id]
 		if !ok {
@@ -213,7 +213,7 @@ func (a *access) change(action, id string) int {
 	if action == "revoke" {
 		a.denied[id] = time.Now().Add(5 * time.Minute)
 	}
-	if !next.Open {
+	if !next.AllLANDevicesAllowed {
 		clear(a.guests)
 	}
 	return 200
@@ -246,7 +246,7 @@ func (a *access) connect(w http.ResponseWriter, r *http.Request, remote string) 
 		state = "denied"
 	case a.policy.Devices[id].Name != "":
 		state = "allowed"
-	case a.policy.Open:
+	case a.policy.AllLANDevicesAllowed:
 		if len(a.guests) >= 256 && a.guests[id].Name == "" {
 			w.WriteHeader(429)
 			return
@@ -281,7 +281,7 @@ func (a *access) authorized(token, remote string) bool {
 	defer a.Unlock()
 	devices := a.policy.Devices
 	d, ok := devices[id]
-	if !ok && a.policy.Open {
+	if !ok && a.policy.AllLANDevicesAllowed {
 		devices = a.guests
 		d, ok = devices[id]
 		if time.Since(d.Seen) > 24*time.Hour {
