@@ -343,7 +343,7 @@ func (m *metadata) process(id string, manual bool) {
 			m.lookup(ctx, opts, i, &rec, fix.Query)
 		}
 		if rec.Art == "" && opts.Frames && !i.Audio && ctx.Err() == nil {
-			rec.Art = m.thumbnail(ctx, i.path, "10", nil)
+			rec.Art = m.thumbnail(ctx, i.path, "90", nil)
 			if rec.Art == "" {
 				rec.Art = m.thumbnail(ctx, i.path, "0", nil)
 			}

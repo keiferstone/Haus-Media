@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,56 @@ func TestLocalMetadataAndPrivacy(t *testing.T) {
 		t.Fatal("opt-out did not persist")
 	}
 }
+
+func TestVideoThumbnailSeek(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake ffmpeg uses a shell script")
+	}
+	dir := t.TempDir()
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	script := `#!/bin/sh
+while [ "$#" -gt 0 ]; do
+	if [ "$1" = "-ss" ]; then
+		echo "$2" >> "$HAUS_TEST_SEEKS"
+		if [ "$2" = "90" ] && [ "$HAUS_TEST_FAIL_90" = "1" ]; then
+			exit 1
+		fi
+		break
+	fi
+	shift
+done
+printf '\377\330x'
+`
+	if err := os.WriteFile(ffmpeg, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, tt := range []struct {
+		name, fail, want string
+	}{
+		{"at one minute thirty", "0", "90\n"},
+		{"fallback to start", "1", "90\n0\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := fixture(t)
+			m.opts = options{Frames: true}
+			seeks := filepath.Join(t.TempDir(), "seeks")
+			t.Setenv("HAUS_TEST_SEEKS", seeks)
+			t.Setenv("HAUS_TEST_FAIL_90", tt.fail)
+			path := filepath.Join(m.dir, "video.mp4")
+			if err := os.WriteFile(path, []byte("video"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			m.l.items["id"] = Item{ID: "id", path: path}
+			m.process("id", false)
+			got, err := os.ReadFile(seeks)
+			if err != nil || string(got) != tt.want || m.l.items["id"].Art == "" {
+				t.Fatalf("seeks %q, artwork %q, error %v", got, m.l.items["id"].Art, err)
+			}
+		})
+	}
+}
+
 func TestProviderScope(t *testing.T) {
 	m := fixture(t)
 	m.opts.Online = true
