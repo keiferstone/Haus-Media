@@ -1,5 +1,6 @@
 package haus.media.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -93,103 +95,115 @@ internal fun LibraryScreen(
     val initialFocusRequester = remember { FocusRequester() }
     var shouldRestoreFocus by remember { mutableStateOf(isTv) }
     val scrollToTop: () -> Unit = { coroutineScope.launch { gridState.scrollToItem(0) } }
-    Column(Modifier.fillMaxSize()) {
-        if (isTv) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Label(stringResource(R.string.brand_wordmark), Modifier.weight(1f), Steel, fontSizeSp = 23, isBold = true, maxLines = 1)
-                if (viewModel.isSampleLibrary) Action(stringResource(R.string.library_exit_sample)) { viewModel.switchLibrary("") }
-                if (viewModel.libraryEndpoint == DOWNLOADS_ENDPOINT) {
-                    Action(stringResource(R.string.library_exit_downloads)) { viewModel.switchLibrary("") }
+    val isDownloads = viewModel.libraryEndpoint == DOWNLOADS_ENDPOINT
+    BackHandler(enabled = isDownloads) { viewModel.switchLibrary("") }
+    Scaffold(
+        containerColor = Navy,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            if (isTv) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (isDownloads) {
+                        GlyphButton(R.drawable.ic_close, stringResource(R.string.action_close)) { viewModel.switchLibrary("") }
+                    }
+                    Label(stringResource(R.string.brand_wordmark), Modifier.weight(1f), Steel, fontSizeSp = 23, isBold = true, maxLines = 1)
+                    if (viewModel.isSampleLibrary) Action(stringResource(R.string.library_exit_sample)) { viewModel.switchLibrary("") }
+                    Action(stringResource(R.string.action_refresh)) { viewModel.refresh() }
+                    if (!isDownloads) {
+                        Action(stringResource(R.string.action_settings), onClick = onOpenSettings)
+                    }
                 }
-                Action(stringResource(R.string.action_refresh)) { viewModel.refresh() }
-                if (viewModel.libraryEndpoint != DOWNLOADS_ENDPOINT) {
-                    Action(stringResource(R.string.action_settings), onClick = onOpenSettings)
+            } else {
+                MobileBar(
+                    title = {
+                        Label(stringResource(R.string.brand_wordmark), color = Steel, fontSizeSp = 23, isBold = true, maxLines = 1)
+                    },
+                    navigation = {
+                        if (isDownloads) {
+                            GlyphButton(R.drawable.ic_close, stringResource(R.string.action_close)) { viewModel.switchLibrary("") }
+                        }
+                    },
+                    actions = {
+                        if (viewModel.isSampleLibrary) {
+                            TextButton({ viewModel.switchLibrary("") }) { Text(stringResource(R.string.library_exit_sample)) }
+                        }
+                        if (!isDownloads) {
+                            GlyphButton(R.drawable.ic_settings, stringResource(R.string.action_settings), onClick = onOpenSettings)
+                        }
+                        CastButton(viewModel)
+                    },
+                )
+            }
+        },
+    ) { innerPadding ->
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            val horizontalMargin = if (isTv) 6.dp else MobileMargin
+            Box(Modifier.padding(horizontal = horizontalMargin)) {
+                Input(viewModel.searchQuery, stringResource(R.string.library_search_hint), isSearch = true) { updatedQuery ->
+                    viewModel.searchQuery = updatedQuery
+                    scrollToTop()
                 }
             }
-        } else {
-            MobileBar(
-                title = {
-                    Label(stringResource(R.string.brand_wordmark), color = Steel, fontSizeSp = 23, isBold = true, maxLines = 1)
-                },
-                actions = {
-                    if (viewModel.isSampleLibrary) {
-                        TextButton({ viewModel.switchLibrary("") }) { Text(stringResource(R.string.library_exit_sample)) }
-                    }
-                    if (viewModel.libraryEndpoint == DOWNLOADS_ENDPOINT) {
-                        TextButton({ viewModel.switchLibrary("") }) { Text(stringResource(R.string.library_exit_downloads)) }
-                    } else {
-                        GlyphButton(R.drawable.ic_settings, stringResource(R.string.action_settings), onClick = onOpenSettings)
-                    }
-                    CastButton(viewModel)
-                },
-            )
-        }
-        val horizontalMargin = if (isTv) 6.dp else MobileMargin
-        Box(Modifier.padding(horizontal = horizontalMargin)) {
-            Input(viewModel.searchQuery, stringResource(R.string.library_search_hint), isSearch = true) { updatedQuery ->
-                viewModel.searchQuery = updatedQuery
+            FilterStrip(availableFilters, viewModel.activeFilter) { selectedFilter ->
+                viewModel.activeFilter = selectedFilter
                 scrollToTop()
             }
-        }
-        FilterStrip(availableFilters, viewModel.activeFilter) { selectedFilter ->
-            viewModel.activeFilter = selectedFilter
-            scrollToTop()
-        }
-        Column(Modifier.fillMaxSize().padding(horizontal = horizontalMargin)) {
-            val statusMessage =
-                when {
-                    catalogState.isLoading -> stringResource(R.string.library_updating)
-                    catalogState.errorMessage != null -> catalogState.errorMessage
-                    catalogState.titles.isEmpty() && viewModel.libraryEndpoint == DOWNLOADS_ENDPOINT ->
-                        stringResource(R.string.library_no_downloads)
-                    catalogState.titles.isEmpty() -> stringResource(R.string.library_empty)
-                    filteredTitles.isEmpty() -> stringResource(R.string.library_no_matches)
-                    else -> pluralStringResource(R.plurals.library_title_count, filteredTitles.size, filteredTitles.size)
-                }
-            Label(statusMessage, Modifier.padding(bottom = 4.dp), Muted, fontSizeSp = 14)
-            val titleGrid: @Composable () -> Unit = {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(if (isTv) 194.dp else 148.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    state = gridState,
-                    contentPadding = PaddingValues(horizontal = if (isTv) 10.dp else 0.dp, vertical = if (isTv) 14.dp else 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (isTv) 20.dp else 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 12.dp),
-                ) {
-                    itemsIndexed(filteredTitles, key = { _, title -> title.id }) { index, title ->
-                        val isFocusTarget =
-                            shouldRestoreFocus &&
-                                (viewModel.resumeFocusTitleId == title.id || (viewModel.resumeFocusTitleId == null && index == 0))
-                        TitleCard(
-                            viewModel = viewModel,
-                            title = title,
-                            download = downloadStates[title.id],
-                            modifier = if (isFocusTarget) Modifier.focusRequester(initialFocusRequester) else Modifier,
-                            onPlay = { viewModel.refresh(title.id) },
-                            onShowDetails = { onOpenDetails(title) },
-                        )
-                        if (isFocusTarget) {
-                            LaunchedEffect(Unit) {
-                                initialFocusRequester.requestFocus()
-                                shouldRestoreFocus = false
-                                viewModel.resumeFocusTitleId = null
+            Column(Modifier.fillMaxSize().padding(horizontal = horizontalMargin)) {
+                val statusMessage =
+                    when {
+                        catalogState.isLoading -> stringResource(R.string.library_updating)
+                        catalogState.errorMessage != null -> catalogState.errorMessage
+                        catalogState.titles.isEmpty() && viewModel.libraryEndpoint == DOWNLOADS_ENDPOINT ->
+                            stringResource(R.string.library_no_downloads)
+                        catalogState.titles.isEmpty() -> stringResource(R.string.library_empty)
+                        filteredTitles.isEmpty() -> stringResource(R.string.library_no_matches)
+                        else -> pluralStringResource(R.plurals.library_title_count, filteredTitles.size, filteredTitles.size)
+                    }
+                Label(statusMessage, Modifier.padding(bottom = 4.dp), Muted, fontSizeSp = 14)
+                val titleGrid: @Composable () -> Unit = {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(if (isTv) 194.dp else 148.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        state = gridState,
+                        contentPadding = PaddingValues(horizontal = if (isTv) 10.dp else 0.dp, vertical = if (isTv) 14.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isTv) 20.dp else 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 12.dp),
+                    ) {
+                        itemsIndexed(filteredTitles, key = { _, title -> title.id }) { index, title ->
+                            val isFocusTarget =
+                                shouldRestoreFocus &&
+                                    (viewModel.resumeFocusTitleId == title.id || (viewModel.resumeFocusTitleId == null && index == 0))
+                            TitleCard(
+                                viewModel = viewModel,
+                                title = title,
+                                download = downloadStates[title.id],
+                                modifier = if (isFocusTarget) Modifier.focusRequester(initialFocusRequester) else Modifier,
+                                onPlay = { viewModel.refresh(title.id) },
+                                onShowDetails = { onOpenDetails(title) },
+                            )
+                            if (isFocusTarget) {
+                                LaunchedEffect(Unit) {
+                                    initialFocusRequester.requestFocus()
+                                    shouldRestoreFocus = false
+                                    viewModel.resumeFocusTitleId = null
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (isTv) {
-                titleGrid()
-            } else {
-                PullToRefreshBox(
-                    isRefreshing = catalogState.isLoading,
-                    onRefresh = { viewModel.refresh() },
-                    modifier = Modifier.fillMaxSize(),
-                ) { titleGrid() }
+                if (isTv) {
+                    titleGrid()
+                } else {
+                    PullToRefreshBox(
+                        isRefreshing = catalogState.isLoading,
+                        onRefresh = { viewModel.refresh() },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { titleGrid() }
+                }
             }
         }
     }

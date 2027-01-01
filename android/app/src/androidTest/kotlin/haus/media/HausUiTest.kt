@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import haus.media.app.HausApp
+import haus.media.model.DOWNLOADS_ENDPOINT
 import haus.media.model.SAMPLE_ENDPOINT
 import haus.media.ui.screen.FilterStrip
 import haus.media.ui.theme.HausTheme
@@ -36,6 +37,32 @@ class HausUiTest {
         composeRule.waitUntil(15000) { composeRule.onAllNodesWithText("6 titles").fetchSemanticsNodes().isNotEmpty() }
         return viewModel
     }
+
+    private fun checkDownloadsClose(isTv: Boolean) {
+        val viewModel =
+            composeRule.runOnIdle {
+                ViewModelProvider(composeRule.activity)[HausAndroidViewModel::class.java].apply {
+                    switchLibrary(DOWNLOADS_ENDPOINT)
+                }
+            }
+        composeRule.setContent { HausTheme(isTv) { HausApp(viewModel) } }
+        val close = composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
+        val closeBounds = close.getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("H A U S").getUnclippedBoundsInRoot()
+        check(closeBounds.right <= titleBounds.left)
+        check(closeBounds.right - closeBounds.left >= 47.5.dp && closeBounds.bottom - closeBounds.top >= 47.5.dp)
+        composeRule.onNodeWithText("Exit downloads").assertDoesNotExist()
+        close.performClick()
+        composeRule.onNodeWithText("Connect your library").assertIsDisplayed()
+        composeRule.runOnIdle { viewModel.switchLibrary(DOWNLOADS_ENDPOINT) }
+        composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithText("Connect your library").assertIsDisplayed()
+    }
+
+    @Test fun mobileDownloadsClose() = checkDownloadsClose(isTv = false)
+
+    @Test fun televisionDownloadsClose() = checkDownloadsClose(isTv = true)
 
     @Test fun filterEdges() {
         val filterNames = listOf("All", "Recent", "Coast", "Mountains", "Night", "Documentaries")

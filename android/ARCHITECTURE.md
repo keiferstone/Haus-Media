@@ -152,6 +152,7 @@ Classes that don't inherit from a framework base class still carry an explicit r
 - **All theming lives in `ui/theme/Theme.kt`.** Define color tokens (`Navy`, `Panel`, `Steel`, `Slate`, `Cloud`, `Muted`, `Ice`), spacing tokens (`MobileMargin`, `MobileGap`), `LocalIsTv`, `SheetProperties`, `mobileColorScheme`, `tvColorScheme`, and `HausTheme` exclusively there.
 - **No UI widgets in `Theme.kt`.** Reusable composables belong in `ui/component/`, one per file.
 - **Insets & edge-to-edge:** Apply `WindowInsets.safeDrawing` once at the root shell (`HausApp`). Child app bars (`MobileBar`) use `windowInsets = WindowInsets(0)`. Pass `SheetProperties` to `ModalBottomSheet` so system bar icons match the dark theme.
+- **Standard page layouts:** Use Material 3 `Scaffold` for screens with a top bar, apply its content padding, and set `contentWindowInsets = WindowInsets(0)` because the root already handles system insets. Full-screen experiences such as the player may use their own layout.
 - **Phone & TV ergonomics:** Keep mobile touch targets at least `48.dp`, provide visible focused borders/states (`Ice`) for TV D-pad controls, and manage initial/restored focus explicitly with `FocusRequester`.
 - **Component signatures:** Place `modifier: Modifier = Modifier` as the first optional parameter and the primary callback lambda last when idiomatic.
 
