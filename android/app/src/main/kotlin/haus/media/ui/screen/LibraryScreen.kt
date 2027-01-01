@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -305,7 +306,12 @@ private fun TitleCard(
                 .background(Brush.linearGradient(listOf(Slate, Panel)))
                 .padding(if (isTv) 10.dp else MobileGap),
         ) {
-            Cover(viewModel, title, Modifier.fillMaxWidth().height(if (isTv) 116.dp else 104.dp))
+            Cover(
+                viewModel = viewModel,
+                title = title,
+                modifier = Modifier.fillMaxWidth().height(if (isTv) 116.dp else 104.dp),
+                contentScale = ContentScale.Crop,
+            )
             Spacer(Modifier.height(8.dp))
             Label(title.name, Modifier.heightIn(min = 46.dp), fontSizeSp = 17, isBold = true, maxLines = 2)
             val metadataSummary = joinMetadataFields(title.artist, title.album, title.year)

@@ -229,15 +229,19 @@ func (a *access) connect(w http.ResponseWriter, r *http.Request, remote string) 
 		w.WriteHeader(400)
 		return
 	}
-	id := hash(body.Token)
+	a.requestAccess(w, remote, body.Name, body.Token, body.Cancel)
+}
+
+func (a *access) requestAccess(w http.ResponseWriter, remote, name, token string, cancel bool) {
+	id := hash(token)
 	a.Lock()
 	defer a.Unlock()
 	now := time.Now()
 	a.expire(now)
 	state := "pending"
-	d := device{body.Name, remote, now}
+	d := device{name, remote, now}
 	switch {
-	case body.Cancel:
+	case cancel:
 		delete(a.pending, id)
 		state = "cancelled"
 	case a.policy.Verifier == nil:
@@ -321,7 +325,7 @@ func (a *access) handler(l *Library, name string) http.Handler {
 			}
 			http.StripPrefix("/device/"+token, media).ServeHTTP(w, r)
 		default:
-			a.dashboard(w, r, l, name)
+			a.dashboard(w, r, l, name, remote, media)
 		}
 	})
 }

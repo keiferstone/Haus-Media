@@ -30,6 +30,7 @@ internal fun Cover(
     viewModel: HausAndroidViewModel,
     title: Title,
     modifier: Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     val libraryEndpoint = viewModel.libraryEndpoint
     val artworkBitmap by produceState<ImageBitmap?>(null, libraryEndpoint, title.id, title.artworkPath) {
@@ -45,7 +46,7 @@ internal fun Cover(
                 bitmap = loadedBitmap,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = if (viewModel.isSampleLibrary) ContentScale.Crop else ContentScale.Fit,
+                contentScale = contentScale,
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -15,7 +15,7 @@ var dashboardHTML []byte
 //go:embed dashboard.js
 var dashboardJS []byte
 
-func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, name string) {
+func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, name, remote string, media http.Handler) {
 	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
 	if !ok {
 		w.WriteHeader(500)
@@ -27,6 +27,10 @@ func (a *access) dashboard(w http.ResponseWriter, r *http.Request, l *Library, n
 	}
 	if host != "localhost" && !net.ParseIP(host).Equal(local.IP) {
 		w.WriteHeader(403)
+		return
+	}
+	if r.URL.Path == "/library" || strings.HasPrefix(r.URL.Path, "/library/") {
+		a.web(w, r, remote, local.Port, media)
 		return
 	}
 	switch r.URL.Path {

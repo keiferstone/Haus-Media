@@ -1,6 +1,6 @@
 # Haus Media
 
-Stream your own movies, shows, music and audiobooks from Ubuntu to Android phones and Android TV. One server keeps a shared playback history, so you can pause on one device and resume on another. The same APK runs on both devices and includes LibVLC. No separate VLC installation is needed.
+Stream your own movies, shows, music and audiobooks from Ubuntu to Android phones, Android TV and web browsers. One server keeps a shared playback history, so you can pause on one device and resume on another. The same APK runs on phones and TVs and includes LibVLC. No separate VLC installation is needed.
 
 **Android 1.1.0 · Server 1.1.1** · Android 8+ · Go 1.26+ · Trusted home networks
 
@@ -33,6 +33,18 @@ install -d -m 700 "$HOME/.local/share/haus-media"
 **Allow all LAN devices** lets anyone on the directly connected private network browse and stream files, update shared progress and change metadata settings. The dashboard still requires an administrator password. Guest sessions expire after 24 hours of inactivity or a server restart. Guests can reconnect while **Allow all LAN devices** is enabled. Selecting **Require approval** immediately blocks new guest requests and preserves explicit approvals.
 
 Use HTTP only on trusted networks. Passwords, device credentials and media travel unencrypted. Restrict TCP 8098 to the home network and never forward it publicly. Keep request URLs private. The app discovers servers with mDNS over UDP 5353. Allow multicast between your phone, TV and server. Use a DHCP reservation to keep the address stable. Press Ctrl+C before installing the user service.
+
+### Play in a browser
+
+On the same home network, open the dashboard and choose **Open library**, or bookmark `http://<server-ip>:8098/library/`. The server includes the web client. No separate installation or administrator sign-in is needed to watch.
+
+1. Name the browser and select **Connect to library**.
+2. Under **Approve device**, have the administrator check the name and address and approve the **Web ·** request. With **Allow all LAN devices**, the browser connects immediately.
+3. Search or filter the library and select a title. **Recent** shows unfinished titles. Playback progress is shared with Android and Android TV.
+
+The browser plays original files directly, without transcoding. Codec support varies by browser. For unsupported files, try the Android app with LibVLC.
+
+The browser stores its device credential in an HTTP-only cookie for up to one year. **Forget this browser** clears local access. To withdraw an approval, use **Revoke** in the dashboard. Guest limits still apply.
 
 ### Organize the library
 
@@ -215,6 +227,7 @@ Stop the service with `systemctl --user stop haus-media`. Back up `progress.json
 
 | Path | Purpose |
 | --- | --- |
+| `server/web.go`, `server/web/` | Embedded browser library and player |
 | `server/access.go`, `server/dashboard.*`, `server/discovery.go` | LAN access, administrator login, device approval and mDNS |
 | `server/main.go` | Scanner, HTTP streaming with byte ranges and versioned bookmarks |
 | `server/metadata.go`, `server/providers.go` | Local extraction, cache, settings and opt-in providers |

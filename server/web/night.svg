@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#101e3b"/><stop offset=".48" stop-color="#426f93"/><stop offset=".72" stop-color="#adcad9"/><stop offset="1" stop-color="#486a85"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#e9f6ff" stop-opacity=".48"/><stop offset="1" stop-color="#bcdffb" stop-opacity="0"/></radialGradient>
+ <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#91b8cf"/><stop offset="1" stop-color="#183a5a"/></linearGradient>
+ <pattern id="stars" width="207" height="143" patternUnits="userSpaceOnUse"><path stroke="#ddf4ff" stroke-linecap="round" stroke-width="2" d="M35 47h.01M163 89h.01M8 113h.01"/><path stroke="#b5dbff" d="M128 5h1M102 74h1M15 6h1M187 30h1M58 123h1M88 32h1M165 135h1"/></pattern>
+ <path id="pine" d="M0 0l-4 15 2-1-6 15 4-2-8 17 5-2-9 20 14-3v8h4v-8l14 3-9-20 5 2-8-17 4 2-6-15 2 1z"/>
+ <g id="trees"><use href="#pine" x="0" y="27"/><use href="#pine" x="18" y="15"/><use href="#pine" x="35" y="21"/><use href="#pine" x="51"/><use href="#pine" x="66" y="14"/><use href="#pine" x="86" y="26"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1000v700H0z"/><path fill="url(#stars)" d="M0 0h1000v390H0z"/>
+<circle cx="623" cy="259" r="261" fill="url(#glow)"/><circle fill="#e0f2ff" cx="623" cy="259" r="87"/>
+<path fill="#6b90ab" d="M0 320l170 20 94 41 27-8 100 13 107-49 38 13 65-45 58 23 33-7 115 68 193-23v170H0z"/>
+<path fill="#3d6284" d="M0 212l230 148 96-46 76 52 43-7 83 51 86-27 58-39 25 5 134-97 64 34 105-40v280H0z"/>
+<path fill="#294d70" d="M0 263l211 11 212 123 84-3 93 53 70-20 136-73 40 6 154-71v251H0z"/>
+<path fill="#1a3958" d="M0 365l226-20 197 97 102 20 91 39 162-89 222-62v201H0z"/>
+<path fill="url(#lake)" d="M0 491h1000v209H0z"/>
+<path fill="none" stroke="#c1e6f8" opacity=".55" stroke-width="3" d="M566 502h85m-49 8h73m-122 12h86m-28 12h81m-154 10h67m-26 5h52m-28 17h89m-30 13h65m-111 9h41"/>
+<g fill="#102941"><path d="M1000 386Q905 438 802 488L686 521l314 14zM0 374l354 55 168 50 98 34L0 560z"/><use href="#trees" transform="translate(780 465) scale(.49)"/><use href="#trees" transform="translate(824 433) scale(.7)"/><use href="#trees" transform="translate(886 380) scale(1.1)"/></g>
+<g fill="#0a1b31"><path d="M0 460l293 45 261 61 222 79 115-48 109-23v126H0z"/><use href="#trees" transform="translate(840 497) scale(1.8)"/><use href="#trees" transform="translate(923 417) scale(2.5)"/><use href="#trees" transform="translate(436 482) scale(1.4)"/><use href="#trees" transform="translate(276 365) scale(2.7)"/></g>
+</svg>

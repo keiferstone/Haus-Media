@@ -10,7 +10,7 @@
 body{margin:0;background:radial-gradient(ellipse at top,#1c2d42,transparent 65%) no-repeat,#0b1320;color:#e8eff7;font:16px/1.55 system-ui,sans-serif;min-height:100vh}
 header,main{width:min(940px,91%);margin:auto}
 header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-header{padding:22px 0;border-bottom:1px solid var(--edge)}
+nav a{font-size:.94rem;padding:11px 17px}header{padding:22px 0;border-bottom:1px solid var(--edge)}
 .brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.19em;font-size:.86rem}
 svg{width:36px}
 main{padding:clamp(32px,7vw,78px) 0}
@@ -53,7 +53,7 @@ footer{margin-top:24px}
 </style>
 <header>
 <div class="brand"><svg viewBox="26 26 56 56" aria-hidden="true"><path fill="#7CA9D1" fill-rule="evenodd" d="M33,50 L54,34 75,50 V78 H33 Z M48,55 Q48,53.6 49.2,54.3 L62,62 Q63.2,62.7 62,63.4 L49.2,71 Q48,71.7 48,70.3 Z"/><path fill="#527DA6" fill-rule="evenodd" d="M33,56 L54,40 V44 L33,61 Z"/><path fill="#A9CDEE" fill-rule="evenodd" d="M30,49 L54,30 78,49 V61 L54,42 30,61 Z"/><path fill="#99BFE3" fill-rule="evenodd" d="M54,42 L61.6,36 78,49 V61 Z"/></svg>HAUS MEDIA</div>
-<button id="logout" class="secondary" hidden>Sign out</button>
+<nav class="line"><a href="/library/">Open library</a><button id="logout" class="secondary" hidden>Sign out</button></nav>
 </header>
 <main>
 <p id="error" role="alert"></p>
