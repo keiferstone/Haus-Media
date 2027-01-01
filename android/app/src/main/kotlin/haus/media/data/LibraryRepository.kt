@@ -117,22 +117,32 @@ internal class LibraryRepository(
             if (libraryEndpoint == SAMPLE_ENDPOINT) {
                 sampleTitles.indices.map(::buildSampleTitle)
             } else if (libraryEndpoint == DOWNLOADS_ENDPOINT) {
-                downloadStore.completedTitles()
+                downloadStore.completedTitles(libraryEndpoint)
             } else {
                 val jsonArray = JSONArray(executeRequest(libraryEndpoint + "library"))
-                List(jsonArray.length()) { index -> jsonArray.getJSONObject(index).toTitle() }
+                val ids = LibraryTitleIds(libraryEndpoint)
+                List(jsonArray.length()) { index ->
+                    val title = jsonArray.getJSONObject(index).toTitle()
+                    title.copy(id = ids.localId(title.id))
+                }
             }
         }
 
     suspend fun fetchTitle(
         libraryEndpoint: String,
         titleId: String,
-    ) = withContext(libraryIoDispatcher) { JSONObject(executeRequest(libraryEndpoint + "library/$titleId")).toTitle() }
+    ) = withContext(libraryIoDispatcher) {
+        val serverId = LibraryTitleIds(libraryEndpoint).serverId(titleId)
+        val title = JSONObject(executeRequest(libraryEndpoint + "library/$serverId")).toTitle()
+        require(title.id == serverId)
+        title.copy(id = titleId)
+    }
 
     suspend fun openTitle(
         libraryEndpoint: String,
         titleId: String,
     ) = withContext(libraryIoDispatcher) {
+        val serverId = if ("/device/" in libraryEndpoint) LibraryTitleIds(libraryEndpoint).serverId(titleId) else null
         val downloadedTitle = downloadStore[titleId]?.title
         if (libraryEndpoint != SAMPLE_ENDPOINT && downloadedTitle != null && downloadStore.isReady(titleId)) {
             downloadedTitle to Uri.fromFile(downloadStore.mediaFile(downloadedTitle))
@@ -146,8 +156,8 @@ internal class LibraryRepository(
             }
             title to Uri.fromFile(cachedFile)
         } else {
-            JSONObject(executeRequest(libraryEndpoint + "library/$titleId")).toTitle() to
-                Uri.parse(libraryEndpoint + "media/$titleId")
+            fetchTitle(libraryEndpoint, titleId) to
+                Uri.parse(libraryEndpoint + "media/$serverId")
         }
     }
 
@@ -167,6 +177,7 @@ internal class LibraryRepository(
                 .apply()
             return version
         }
+        if (libraryEndpoint != DOWNLOADS_ENDPOINT) require(LibraryTitleIds(libraryEndpoint).owns(titleId))
         val isDownloaded = downloadStore[titleId] != null
         downloadStore.recordProgress(titleId, position, duration)
         if (libraryEndpoint == DOWNLOADS_ENDPOINT) return version
@@ -192,7 +203,8 @@ internal class LibraryRepository(
         version: Long,
     ): Long {
         val requestBody = JSONObject().put("Position", position).put("Duration", duration).put("Version", version)
-        return JSONObject(executeRequest(libraryEndpoint + "progress/$titleId", requestBody)).getLong("Version")
+        val serverId = LibraryTitleIds(libraryEndpoint).serverId(titleId)
+        return JSONObject(executeRequest(libraryEndpoint + "progress/$serverId", requestBody)).getLong("Version")
     }
 
     private fun pushLocalProgress(
@@ -209,7 +221,9 @@ internal class LibraryRepository(
         libraryEndpoint: String,
         serverTitles: List<Title>,
     ) = withContext(libraryIoDispatcher) {
+        val ids = LibraryTitleIds(libraryEndpoint)
         serverTitles.mapNotNull { serverTitle ->
+            if (!ids.owns(serverTitle.id)) return@mapNotNull null
             val localDownload = downloadStore[serverTitle.id] ?: return@mapNotNull null
             when (reconcileProgress(localDownload, serverTitle)) {
                 SyncAction.PULL -> downloadStore.adoptServerTitle(serverTitle)
@@ -243,12 +257,13 @@ internal class LibraryRepository(
         libraryEndpoint: String,
         titleId: String,
     ) = withContext(Dispatchers.IO) {
+        val serverId = LibraryTitleIds(libraryEndpoint).serverId(titleId)
         val title = fetchTitle(libraryEndpoint, titleId)
         val artworkBytes =
             if (title.artworkPath.isEmpty()) {
                 null
             } else {
-                val connection = openConnection(libraryEndpoint + "art/$titleId")
+                val connection = openConnection(libraryEndpoint + "art/$serverId")
                 try {
                     if (connection.responseCode == 200) connection.inputStream.use { it.readBytes() } else null
                 } catch (_: IOException) {
@@ -257,7 +272,7 @@ internal class LibraryRepository(
                     connection.disconnect()
                 }
             }
-        downloadStore.startDownload(libraryEndpoint + "media/$titleId", title, artworkBytes)
+        downloadStore.startDownload(libraryEndpoint + "media/$serverId", title, artworkBytes)
     }
 
     suspend fun fetchMetadataSettings(libraryEndpoint: String) =
@@ -268,7 +283,13 @@ internal class LibraryRepository(
         route: String,
         requestBody: JSONObject,
     ) = withContext(libraryIoDispatcher) {
-        executeRequest(libraryEndpoint + route, requestBody)
+        val serverRoute =
+            if (route.startsWith("lookup/")) {
+                "lookup/" + LibraryTitleIds(libraryEndpoint).serverId(route.removePrefix("lookup/"))
+            } else {
+                route
+            }
+        executeRequest(libraryEndpoint + serverRoute, requestBody)
         clearArtworkCache()
     }
 
@@ -284,7 +305,7 @@ internal class LibraryRepository(
             ) {
                 return@withContext null
             }
-            val cacheKey = libraryEndpoint + title.artworkPath.ifEmpty { title.id }
+            val cacheKey = title.id + ":" + title.artworkPath
             artworkCache.get(cacheKey)?.let { return@withContext it }
             try {
                 val bitmap =
@@ -293,7 +314,8 @@ internal class LibraryRepository(
                     } else if (storedArtwork != null) {
                         BitmapFactory.decodeFile(storedArtwork.path)
                     } else {
-                        val connection = openConnection(libraryEndpoint + "art/" + title.id)
+                        val serverId = LibraryTitleIds(libraryEndpoint).serverId(title.id)
+                        val connection = openConnection(libraryEndpoint + "art/$serverId")
                         try {
                             if (connection.responseCode != 200) return@withContext null
                             connection.inputStream.use { BitmapFactory.decodeStream(it) }

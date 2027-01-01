@@ -20,7 +20,7 @@ The Windows helper uses the current user's protected ~/.haus-media-signing/uploa
 
 ## Website and Ubuntu releases
 
-The [Website workflow](https://github.com/keiferstone/Haus-Media/actions/workflows/pages.yml) checks pull requests and deploys site changes automatically after they reach `main`. Each successful deployment is recorded as a `website-<run ID>-<attempt>` GitHub release. To redeploy, run **Website → Run workflow** on **main**. In repository settings, keep GitHub Pages set to **GitHub Actions** and the existing **github-pages** environment restricted to the **main** branch.
+The [Website workflow](https://github.com/keiferstone/Haus-Media/actions/workflows/website.yml) checks pull requests and deploys site changes automatically after they reach `main`. Each successful deployment is recorded as a `website-<run ID>-<attempt>` GitHub release. To redeploy, run **Website → Run workflow** on **main**. In repository settings, keep GitHub Pages set to **GitHub Actions** and the existing **github-pages** environment restricted to the **main** branch.
 
 - Edit the Ubuntu setup guide in `play/index.html` and the shared header, footer and styles in `play/layout.html`. The icon comes from `play/artwork/512.png`.
 - Edit `android/app/src/main/assets/privacy.txt` for both Android and the public policy. Keep the title and effective date together. Separate paragraphs with blank lines and put each section heading immediately above its first paragraph. Website changes go live on deployment. Installed apps receive text changes with their next app update.
@@ -30,7 +30,7 @@ The [Website workflow](https://github.com/keiferstone/Haus-Media/actions/workflo
 ### Release the Ubuntu server
 
 1. Merge the intended server changes into main. Update the compatibility notes in README.md and play/index.html when needed. Check the public setup guide and privacy policy for outdated dashboard labels.
-2. Open [Actions → Ubuntu server](https://github.com/keiferstone/Haus-Media/actions/workflows/server-release.yml) and choose **Run workflow** on **main**. Leave **verify** selected for a dry run. Server changes in pull requests and pushes to main also trigger verification.
+2. Open [Actions → Ubuntu server](https://github.com/keiferstone/Haus-Media/actions/workflows/server.yml) and choose **Run workflow** on **main**. Leave **verify** selected for a dry run. Server changes in pull requests and pushes to main also trigger verification.
 3. To publish, select **publish**, enter a new server version such as `1.1.2` without a prefix, and supply a release summary with upgrade instructions. The version must be higher than the latest release. Let the workflow create the tag.
 4. Check the **server-production** deployment, run summary and [latest release](https://github.com/keiferstone/Haus-Media/releases/latest). Confirm the public setup guide still matches the release. Android and server versions can differ.
 

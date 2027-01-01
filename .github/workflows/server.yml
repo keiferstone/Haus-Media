@@ -10,7 +10,7 @@ on:
       - go.sum
       - deploy/haus-media.service.example
       - deploy/build-server.ps1
-      - .github/workflows/server-release.yml
+      - .github/workflows/server.yml
   pull_request:
     branches: [main]
     paths: *server_paths

@@ -1,10 +1,10 @@
 # Publishing Haus Media with Fastlane
 
-The Android workflow runs credential-free checks on pull requests and pushes to main. Internal Play uploads use manual dispatch on main and short-lived Google credentials. The workflow cannot promote builds to production. It does not update screenshots, store text, privacy URLs or app content declarations; complete those in Play Console.
+The [Android workflow](https://github.com/keiferstone/Haus-Media/actions/workflows/android.yml) runs credential-free checks on pull requests and pushes to main. Internal Play uploads use manual dispatch on main and short-lived Google credentials. The workflow cannot promote builds to production. It does not update screenshots, store text, privacy URLs or app content declarations; complete those in Play Console.
 
 ## First upload
 
-Open the existing Haus Media app in Play Console. Choose internal testing, create a release and enroll in Play App Signing with a Google-generated distribution key. Upload the signed HausMedia-1.0.0.aab from dist/Google-Play-1.0.0 (com.keiferstone.hausmedia, code 7). Check the package and signing information before confirming. Complete required declarations, add testers and roll out to internal testing. A draft is insufficient for promotion. See [Fastlane setup](https://docs.fastlane.tools/actions/upload_to_play_store/) and [Play API access](https://developers.google.com/android-publisher/getting_started).
+Open the existing Haus Media app in Play Console. Choose internal testing, create a release and enroll in Play App Signing with a Google-generated distribution key. Upload a signed app bundle for `com.keiferstone.hausmedia` with an unused version code. Check the package and signing information before confirming. Complete required declarations, add testers and roll out to internal testing. See [Fastlane setup](https://docs.fastlane.tools/actions/upload_to_play_store/) and [Play API access](https://developers.google.com/android-publisher/getting_started).
 
 ## GitHub protections before credentials
 
@@ -41,7 +41,7 @@ echo "PLAY_SERVICE_ACCOUNT=$account"
 
 Set the two printed values as **environment variables** in play-internal. Do not create Google service account key files. In Play Console → Users and permissions, invite the service account with access to Haus Media only. Grant app read access and Release apps to testing tracks; do not grant production, account administration or financial permissions. See [Google federation guidance](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) and [Play permissions](https://support.google.com/googleplay/android-developer/answer/9844686).
 
-For an existing provider created for `google-play.yml`, update its attribute condition to reference `android.yml` before running the workflow. In Cloud Shell, select the existing project and run:
+For an existing provider, verify that its attribute condition references `android.yml` before running the workflow. In Cloud Shell, select the existing project and run:
 
 ```bash
 condition="assertion.repository_id == '1518496280' && assertion.repository_owner_id == '1972691' && assertion.ref == 'refs/heads/main' && assertion.event_name == 'workflow_dispatch' && assertion.environment == 'play-internal' && assertion.workflow_ref == 'keiferstone/Haus-Media/.github/workflows/android.yml@refs/heads/main'"

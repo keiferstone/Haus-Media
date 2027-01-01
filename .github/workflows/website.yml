@@ -9,7 +9,7 @@ on:
       - play/artwork/512.png
       - play/build-website.ps1
       - android/app/src/main/assets/privacy.txt
-      - .github/workflows/pages.yml
+      - .github/workflows/website.yml
   pull_request:
     branches: [main]
     paths: *site_paths

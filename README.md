@@ -102,7 +102,11 @@ The phone and TV share the same activity, navigation graph, Kotlin view model an
 
 Playback resumes by default. Long-press a title (or hold the TV remote's select button) to open its options and choose **Start from beginning**. The player also has a **Title options** menu.
 
-Choose **Download** in a title's options to play it offline. Downloads continue in the background and after a restart, over Wi-Fi or mobile data. Finished downloads appear under the **Downloaded** filter, are shown when the server is unreachable, and stay after forgetting the server (**Downloaded media** on the welcome screen). Offline progress syncs when the library next refreshes; if another device also changed it, the app asks which to keep. Interrupted downloads resume if the server sends `ETag` headers and restart from the beginning otherwise.
+Choose **Download** in a title’s options for offline playback. Downloads run in the background over Wi-Fi or mobile data and can resume after a restart. Interrupted transfers resume when the server provides an `ETag`. Otherwise they start over.
+
+The **Downloaded** filter and offline fallback show only downloads for the current server connection. Playback progress syncs when that library refreshes. If both the device and the server changed the position, the app asks which to keep.
+
+Forgetting a server cancels unfinished downloads. Finished files stay playable from **Downloaded media** on the welcome screen. Reconnecting creates a new connection, even at the same IP address. Downloads from forgotten connections and files saved without a server identifier stay local. Download those titles again in the new connection to sync progress with it.
 
 Run the unit tests, build both debug APKs and check the release locally.
 

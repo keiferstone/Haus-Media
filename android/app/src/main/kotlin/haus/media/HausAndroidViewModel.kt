@@ -210,7 +210,7 @@ internal class HausAndroidViewModel(
                     switchLibrary("")
                     notifyUser(getString(R.string.library_access_ended))
                 } catch (exception: Exception) {
-                    val savedTitles = libraryRepository.downloadStore.completedTitles()
+                    val savedTitles = libraryRepository.downloadStore.completedTitles(currentEndpoint)
                     if (titleId == null && exception is IOException && savedTitles.isNotEmpty()) {
                         publishCatalogState(
                             createCatalogState(
@@ -243,7 +243,7 @@ internal class HausAndroidViewModel(
                 titles.map { serverTitle ->
                     val localTitle = savedDownloads[serverTitle.id]?.title ?: return@map serverTitle
                     serverTitle.copy(position = localTitle.position, updated = localTitle.updated)
-                } + libraryRepository.downloadStore.completedTitles().filterNot { it.id in serverTitleIds }
+                } + libraryRepository.downloadStore.completedTitles(currentEndpoint).filterNot { it.id in serverTitleIds }
         }
         publishCatalogState(createCatalogState(titles))
     }

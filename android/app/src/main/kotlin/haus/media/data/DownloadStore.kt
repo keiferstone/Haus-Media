@@ -64,8 +64,10 @@ internal class DownloadStore(
 
     fun isReady(titleId: String) = get(titleId)?.let { it.isDone && mediaFile(it.title).isFile } == true
 
-    fun completedTitles() =
-        downloadsFlow.value.values
+    fun completedTitles(endpoint: String) =
+        downloadsFlow.value
+            .forLibrary(endpoint)
+            .values
             .map { it.title }
             .filter { isReady(it.id) }
             .sortedBy { it.name.lowercase() }
@@ -88,7 +90,7 @@ internal class DownloadStore(
         artworkBytes: ByteArray?,
     ) {
         // Both values come from the server and become part of a file name.
-        require(title.id.all(Char::isLetterOrDigit) && title.format.all(Char::isLetterOrDigit))
+        require(title.id.all { it.isLetterOrDigit() || it == '_' } && title.format.all(Char::isLetterOrDigit))
         val existingDownload = get(title.id)
         deleteDownloadFiles(mediaFile(title))
         if (artworkBytes != null) {

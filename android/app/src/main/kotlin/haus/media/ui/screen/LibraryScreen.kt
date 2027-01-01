@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import haus.media.HausAndroidViewModel
 import haus.media.R
 import haus.media.data.Download
+import haus.media.data.forLibrary
 import haus.media.model.CatalogState
 import haus.media.model.DOWNLOADS_ENDPOINT
 import haus.media.model.Title
@@ -70,7 +71,10 @@ internal fun LibraryScreen(
 ) {
     val isTv = LocalIsTv.current
     val downloadStates by viewModel.downloadStates.collectAsStateWithLifecycle()
-    val downloadedIds = downloadStates.keys
+    val downloadedIds =
+        remember(downloadStates, viewModel.libraryEndpoint) {
+            downloadStates.forLibrary(viewModel.libraryEndpoint).keys
+        }
     val filteredTitles =
         remember(catalogState.titles, viewModel.activeFilter, viewModel.searchQuery, downloadedIds) {
             catalogState.titles.matching(viewModel.activeFilter, viewModel.searchQuery, downloadedIds)
