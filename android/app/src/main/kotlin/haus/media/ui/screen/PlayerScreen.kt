@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,13 +54,14 @@ internal fun PlayerScreen(playbackController: PlaybackController) {
     var areDetailsVisible by remember(playbackController) { mutableStateOf(false) }
     val hostView = LocalView.current
     val playButtonFocusRequester = remember { FocusRequester() }
+    val backButtonFocusRequester = remember { FocusRequester() }
     DisposableEffect(playbackController, playbackController.isPaused, playbackController.isReady) {
         hostView.keepScreenOn = !playbackController.isCasting && !playbackController.isPaused && playbackController.isReady
         onDispose { hostView.keepScreenOn = false }
     }
     val playerContainerFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(playbackController.areControlsVisible, viewModel.isCastPickerVisible) {
-        if (!viewModel.isCastPickerVisible && (!isTv || !playbackController.areControlsVisible)) {
+    LaunchedEffect(playbackController.areControlsVisible, playbackController.isReady, viewModel.isCastPickerVisible) {
+        if (!viewModel.isCastPickerVisible && (!isTv || (!playbackController.areControlsVisible && playbackController.isReady))) {
             playerContainerFocusRequester.requestFocus()
         }
     }
@@ -100,7 +102,20 @@ internal fun PlayerScreen(playbackController: PlaybackController) {
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth(.72f).fillMaxHeight(.52f),
             )
         }
-        if (playbackController.areControlsVisible) {
+        if (!playbackController.isReady) {
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .background(Navy.copy(alpha = .9f), CircleShape)
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(color = Steel)
+                Label(stringResource(R.string.player_opening), color = Steel, fontSizeSp = 14)
+            }
+        }
+        if (playbackController.areControlsVisible || !playbackController.isReady) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -108,7 +123,11 @@ internal fun PlayerScreen(playbackController: PlaybackController) {
                     .padding(horizontal = if (isTv) 36.dp else 4.dp, vertical = if (isTv) 18.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlyphButton(R.drawable.ic_arrow_back, stringResource(R.string.player_back_to_library)) {
+                GlyphButton(
+                    R.drawable.ic_arrow_back,
+                    stringResource(R.string.player_back_to_library),
+                    modifier = Modifier.focusRequester(backButtonFocusRequester),
+                ) {
                     viewModel.closePlayer()
                 }
                 Label(
@@ -124,6 +143,8 @@ internal fun PlayerScreen(playbackController: PlaybackController) {
                     areDetailsVisible = true
                 }
             }
+        }
+        if (playbackController.areControlsVisible && playbackController.isReady) {
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -147,15 +168,7 @@ internal fun PlayerScreen(playbackController: PlaybackController) {
                     } else {
                         stringResource(R.string.player_live)
                     }
-                Label(
-                    if (playbackController.isReady) {
-                        "${formatDurationClock(displayedPositionMillis)}  /  $formattedDuration"
-                    } else {
-                        stringResource(R.string.player_opening)
-                    },
-                    color = Steel,
-                    fontSizeSp = 14,
-                )
+                Label("${formatDurationClock(displayedPositionMillis)}  /  $formattedDuration", color = Steel, fontSizeSp = 14)
                 val progressFraction =
                     (displayedPositionMillis.toFloat() / playbackController.durationMillis.coerceAtLeast(1)).coerceIn(0f, 1f)
                 val positionDescription = stringResource(R.string.player_position_description)
@@ -199,7 +212,13 @@ internal fun PlayerScreen(playbackController: PlaybackController) {
                     }
                 }
             }
-            if (isTv) LaunchedEffect(playbackController) { playButtonFocusRequester.requestFocus() }
+        }
+        if (isTv && (playbackController.areControlsVisible || !playbackController.isReady)) {
+            LaunchedEffect(playbackController, playbackController.isReady) {
+                if (!areDetailsVisible && !viewModel.isCastPickerVisible) {
+                    if (playbackController.isReady) playButtonFocusRequester.requestFocus() else backButtonFocusRequester.requestFocus()
+                }
+            }
         }
         if (areDetailsVisible) {
             DetailsSheet(viewModel, playbackController.title, playbackController) {

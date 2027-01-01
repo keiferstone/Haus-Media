@@ -173,14 +173,14 @@ internal class PlaybackController(
                 if (isKeyDown && keyEvent.repeatCount == 0) togglePlayPause()
             }
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                if (areControlsVisible) {
+                if (areControlsVisible || !isReady) {
                     revealControls()
                     return false
                 }
                 if (isKeyDown) togglePlayPause()
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (areControlsVisible) {
+                if (areControlsVisible || !isReady) {
                     revealControls()
                     return false
                 }

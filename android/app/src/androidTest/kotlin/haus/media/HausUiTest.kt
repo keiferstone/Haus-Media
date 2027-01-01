@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -38,7 +40,7 @@ class HausUiTest {
         return viewModel
     }
 
-    private fun checkDownloadsClose(isTv: Boolean) {
+    private fun checkDownloadsBack(isTv: Boolean) {
         val viewModel =
             composeRule.runOnIdle {
                 ViewModelProvider(composeRule.activity)[HausAndroidViewModel::class.java].apply {
@@ -46,23 +48,28 @@ class HausUiTest {
                 }
             }
         composeRule.setContent { HausTheme(isTv) { HausApp(viewModel) } }
-        val close = composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
-        val closeBounds = close.getUnclippedBoundsInRoot()
+        val back = composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        val backBounds = back.getUnclippedBoundsInRoot()
         val titleBounds = composeRule.onNodeWithText("H A U S").getUnclippedBoundsInRoot()
-        check(closeBounds.right <= titleBounds.left)
-        check(closeBounds.right - closeBounds.left >= 47.5.dp && closeBounds.bottom - closeBounds.top >= 47.5.dp)
+        check(backBounds.right <= titleBounds.left)
+        check(backBounds.right - backBounds.left >= 47.5.dp && backBounds.bottom - backBounds.top >= 47.5.dp)
         composeRule.onNodeWithText("Exit downloads").assertDoesNotExist()
-        close.performClick()
-        composeRule.onNodeWithText("Connect your library").assertIsDisplayed()
+        if (isTv) {
+            back.performSemanticsAction(SemanticsActions.RequestFocus)
+            back.performKeyInput { pressKey(Key.DirectionCenter) }
+        } else {
+            back.performClick()
+        }
+        composeRule.runOnIdle { check(viewModel.libraryEndpoint.isEmpty()) }
         composeRule.runOnIdle { viewModel.switchLibrary(DOWNLOADS_ENDPOINT) }
-        composeRule.onNodeWithContentDescription("Close").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.onNodeWithText("Connect your library").assertIsDisplayed()
+        composeRule.runOnIdle { check(viewModel.libraryEndpoint.isEmpty()) }
     }
 
-    @Test fun mobileDownloadsClose() = checkDownloadsClose(isTv = false)
+    @Test fun mobileDownloadsBack() = checkDownloadsBack(isTv = false)
 
-    @Test fun televisionDownloadsClose() = checkDownloadsClose(isTv = true)
+    @Test fun televisionDownloadsBack() = checkDownloadsBack(isTv = true)
 
     @Test fun filterEdges() {
         val filterNames = listOf("All", "Recent", "Coast", "Mountains", "Night", "Documentaries")
@@ -160,6 +167,45 @@ class HausUiTest {
             viewModel.closePlayer()
         }
     }
+
+    private fun checkOpeningPlayer(isTv: Boolean) {
+        val viewModel = openSampleLibrary(isTv)
+        if (isTv) {
+            composeRule.onNodeWithText("Tidal Light").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        } else {
+            composeRule.onNodeWithText("Tidal Light").performClick()
+        }
+        composeRule.waitUntil(20000) { viewModel.activePlayback?.isReady == true }
+        val playback = checkNotNull(viewModel.activePlayback)
+        composeRule.runOnIdle {
+            playback.areControlsVisible = false
+            playback.isReady = false
+        }
+        composeRule.onNodeWithText("Opening…").assertIsDisplayed()
+        composeRule
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate))
+            .assertIsDisplayed()
+        val back = composeRule.onNodeWithContentDescription("Back to library").assertIsDisplayed()
+        if (isTv) back.assertIsFocused()
+        composeRule.onNodeWithContentDescription("Pause").assertDoesNotExist()
+        composeRule.runOnIdle {
+            playback.areControlsVisible = true
+            playback.isReady = true
+        }
+        composeRule.onNodeWithText("Opening…").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        composeRule.runOnIdle { playback.isReady = false }
+        if (isTv) {
+            back.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        } else {
+            back.performClick()
+        }
+        composeRule.waitUntil(15000) { composeRule.onAllNodesWithText("6 titles").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun mobileOpeningPlayer() = checkOpeningPlayer(isTv = false)
+
+    @Test fun televisionOpeningPlayer() = checkOpeningPlayer(isTv = true)
 
     @Test fun castSheet() {
         openSampleLibrary(isTv = false)

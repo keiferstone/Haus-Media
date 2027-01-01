@@ -108,7 +108,7 @@ internal fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (isDownloads) {
-                        GlyphButton(R.drawable.ic_close, stringResource(R.string.action_close)) { viewModel.switchLibrary("") }
+                        GlyphButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back)) { viewModel.switchLibrary("") }
                     }
                     Label(stringResource(R.string.brand_wordmark), Modifier.weight(1f), Steel, fontSizeSp = 23, isBold = true, maxLines = 1)
                     if (viewModel.isSampleLibrary) Action(stringResource(R.string.library_exit_sample)) { viewModel.switchLibrary("") }
@@ -124,7 +124,7 @@ internal fun LibraryScreen(
                     },
                     navigation = {
                         if (isDownloads) {
-                            GlyphButton(R.drawable.ic_close, stringResource(R.string.action_close)) { viewModel.switchLibrary("") }
+                            GlyphButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back)) { viewModel.switchLibrary("") }
                         }
                     },
                     actions = {
