@@ -314,6 +314,7 @@ func inspect(i Item, tags metadataRecord) (*review, *document) {
 
 func (i *Item) resolve(tags metadataRecord, enabled bool) {
 	i.MetadataDetails = tags.MetadataDetails
+	i.Kind = kindOf(*i)
 	i.Title = i.FileTitle
 	if tags.Name != "" {
 		i.Title = tags.Name
@@ -322,6 +323,7 @@ func (i *Item) resolve(tags metadataRecord, enabled bool) {
 		return
 	}
 	v := i.report
+	i.Kind = v.Kind
 	val := func(k string) string {
 		if v.Values[k] != "" {
 			return v.Values[k]

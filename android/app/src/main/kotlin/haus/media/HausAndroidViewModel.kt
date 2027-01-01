@@ -63,6 +63,8 @@ internal class HausAndroidViewModel(
         }
     var searchQuery by mutableStateOf("")
     var activeFilter by mutableStateOf("All")
+    var browseCollectionKey by mutableStateOf<String?>(null)
+    var browseSeason by mutableStateOf<String?>(null)
     var activePlayback by mutableStateOf<PlaybackController?>(null)
         private set
     var isCastPickerVisible by mutableStateOf(false)
@@ -119,6 +121,8 @@ internal class HausAndroidViewModel(
             libraryRepository.clearArtworkCache()
             searchQuery = ""
             activeFilter = "All"
+            browseCollectionKey = null
+            browseSeason = null
             resumeFocusTitleId = null
             progressConflicts = emptyList()
             mutableCatalogState.value = CatalogState()

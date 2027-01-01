@@ -40,7 +40,7 @@ On the same home network, choose **Library** from the top navigation, or bookmar
 
 1. Name the browser and select **Connect to library**.
 2. Under **Approve device**, have the administrator check the name and address and approve the **Web ·** request. With **Allow all LAN devices**, the browser connects immediately.
-3. Search or filter the library and select a title. **Recent** shows unfinished titles. Playback progress is shared with Android and Android TV.
+3. Search or filter the library and select a title. **Continue watching** shows unfinished titles. Playback progress is shared with Android and Android TV.
 
 The browser plays original files directly, without transcoding. Codec support varies by browser. For unsupported files, try the Android app with LibVLC.
 
@@ -69,6 +69,8 @@ For separate drives or a share containing private folders, list only the directo
 ```
 
 The server scans recursively at startup and every two minutes. It skips hidden entries and symbolic links inside the tree. Each supported file appears as a separate title. Search includes filenames, folders, titles, artists, albums, genres and years. Moving or renaming a file changes its bookmark ID. The server leaves media files untouched.
+
+The browser and Android apps group the library alphabetically, with filters for movies, shows and music and a separate **Folders** menu. Selecting a folder replaces the current filter. Shows with available series metadata open into seasons; music with artist and album metadata opens into albums. Titles without enough metadata remain individually accessible. Search returns individual titles, and Continue watching stays ordered by recent activity. Android downloads retain their available grouping metadata for offline browsing.
 
 ## Android setup
 

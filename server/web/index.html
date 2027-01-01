@@ -60,7 +60,13 @@
       </div>
     </div>
     <div class="sectionTitle"><h2>Library</h2><small id="count" role="status"></small></div>
-    <div id="filters" role="group" aria-label="Filter library"></div>
+    <div class="filter-controls">
+      <div id="filters" role="group" aria-label="Filter library"></div>
+      <label id="foldersFilter" hidden>Folders
+        <select id="folders"><option value="">Choose a folder</option></select>
+      </label>
+    </div>
+    <div id="browsePath" class="browse-path" hidden><button class="secondary" id="browseBack">Back</button><h3 id="browseTitle"></h3></div>
     <div id="grid"></div>
     <p id="empty" hidden></p>
     <button class="secondary" id="more" hidden>Show more</button>

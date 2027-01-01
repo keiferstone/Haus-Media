@@ -4,6 +4,7 @@ const host = location.host;
 const requestHint = 'Choose a name you’ll recognize in the server dashboard.';
 const limit = 48;
 let titles = [], category = 'all', shown = limit, player = null, poll = null;
+let collectionKey = null, selectedSeason = null;
 let loading = false, connecting = false, pendingName = '';
 $('host').textContent = $('server').textContent = host;
 
@@ -40,9 +41,12 @@ function showLibrary(visible) {
     if (!visible) {
         titles = [];
         category = 'all';
+        collectionKey = selectedSeason = null;
         $('search').value = '';
         $('grid').replaceChildren();
         $('filters').replaceChildren();
+        $('foldersFilter').hidden = true;
+        $('folders').replaceChildren();
         $('backdrop').replaceChildren();
         $('start').onclick = $('restart').onclick = null;
         for (const id of ['title','meta','summary','count']) $(id).textContent = '';
@@ -145,22 +149,40 @@ window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 
 function buildFilters() {
     const categories = [...new Set(titles.map(t => t.Category).filter(Boolean))].sort();
-    const filters = [['all','All'], ['recent','Recent'], ...categories.map(c => ['folder:'+c,c])];
-    if (!filters.some(([key]) => key === category)) category = 'all';
+    const filters = [['all','All'], ['recent','Continue watching'], ['type:movies','Movies'], ['type:shows','Shows'], ['type:music','Music']];
+    if (!filters.some(([key]) => key === category) && !categories.some(c => 'folder:'+c === category)) category = 'all';
     $('filters').replaceChildren(...filters.map(([key,label]) => {
         const button = element('button');
+        button.dataset.filter = key;
         if (key === 'recent') button.append(icon('clock'));
         button.append(label);
-        button.setAttribute('aria-pressed', key === category);
-        button.onclick = () => {
-            category = key;
-            shown = limit;
-            for (const other of $('filters').children) other.setAttribute('aria-pressed', other === button);
-            render();
-        };
+        button.onclick = () => chooseFilter(key);
         return button;
     }));
+    const placeholder = element('option', '', 'Choose a folder');
+    placeholder.value = '';
+    $('folders').replaceChildren(placeholder, ...categories.map(c => {
+        const option = element('option', '', c);
+        option.value = 'folder:'+c;
+        return option;
+    }));
+    $('foldersFilter').hidden = !categories.length;
+    updateFilterSelection();
 }
+
+function updateFilterSelection() {
+    for (const button of $('filters').children) button.setAttribute('aria-pressed', button.dataset.filter === category);
+    $('folders').value = category.startsWith('folder:') ? category : '';
+}
+
+function chooseFilter(key) {
+    category = key || 'all';
+    collectionKey = selectedSeason = null;
+    shown = limit;
+    updateFilterSelection();
+    render();
+}
+$('folders').onchange = event => chooseFilter(event.target.value);
 
 const time = ms => {
     const s = Math.floor(ms/1000), h = Math.floor(s/3600);
@@ -215,26 +237,138 @@ function card(item) {
     return button;
 }
 
+const collator = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
+const alpha = name => {
+    const first = [...name.trim().normalize('NFD')][0] || '';
+    return /^\p{L}$/u.test(first) ? first.toLocaleUpperCase() : '#';
+};
+const compareNames = (a,b) => {
+    const x = alpha(a), y = alpha(b);
+    if (x !== y) return x === '#' ? 1 : y === '#' ? -1 : collator.compare(x,y) || x.localeCompare(y);
+    return collator.compare(a,b);
+};
+function collectionId(item) {
+    const parts = (item.Folder || '').split('/').filter(Boolean);
+    if (!parts.length) return null;
+    let kind, name;
+    if (!item.Audio && item.ShowTitle) {
+        kind = 'series';
+        name = item.ShowTitle;
+        if (/^(season[ ._-]*[0-9]+|specials)$/i.test(parts[parts.length-1])) parts.pop();
+    } else if (item.Audio && item.Artist && item.Album) {
+        kind = 'album';
+        name = item.Artist + '\0' + item.Album;
+        if (/^(disc|disk|cd)[ ._-]*[0-9]+$/i.test(parts[parts.length-1])) parts.pop();
+    } else return null;
+    const category = !parts.length && (item.Category || '').toLowerCase() === (item.Folder || '').toLowerCase() ? '' : item.Category || '';
+    if (!parts.length && category) return null;
+    return [kind,category,parts.join('/'),name].join('\0').toLowerCase();
+}
+function rootEntries(list, grouped) {
+    if (!grouped) return list.map(item => ({kind:'media',name:item.Title,item}));
+    const groups = new Map(), entries = [];
+    for (const item of list) {
+        const key = collectionId(item);
+        if (!key) { entries.push({kind:'media',name:item.Title,item}); continue; }
+        let group = groups.get(key);
+        if (!group) {
+            group = {kind:item.Audio?'album':'series',key,name:item.Audio?item.Album:item.ShowTitle,items:[]};
+            groups.set(key,group);
+            entries.push(group);
+        }
+        group.items.push(item);
+    }
+    return entries.sort((a,b) => compareNames(a.name,b.name) || (a.key || a.item.ID).localeCompare(b.key || b.item.ID));
+}
+const number = value => /^\d+$/.test(value || '') ? Number(value) : Number.MAX_SAFE_INTEGER;
+const seasonKey = value => /^\d+$/.test(value || '') ? value.replace(/^0+(?=\d)/, '') : value;
+const disc = item => Number((/(?:^|\/)(?:disc|disk|cd)[ ._-]*([0-9]+)$/i.exec(item.Folder || '') || [])[1] || 0);
+function collectionEntries(group) {
+    const media = item => ({kind:'media',name:item.Title,item});
+    if (group.kind === 'album') {
+        return [...group.items].sort((a,b) => disc(a)-disc(b) || number((a.Track || '').split('/')[0])-number((b.Track || '').split('/')[0]) || compareNames(a.Title,b.Title)).map(media);
+    }
+    if (selectedSeason !== null) {
+        return group.items.filter(item => seasonKey(item.Season) === selectedSeason).sort((a,b) => number(a.Episode)-number(b.Episode) || compareNames(a.Title,b.Title)).map(media);
+    }
+    const seasons = new Map(), unseasoned = [];
+    for (const item of group.items) {
+        if (!item.Season) { unseasoned.push(item); continue; }
+        const key = seasonKey(item.Season);
+        if (!seasons.has(key)) seasons.set(key,[]);
+        seasons.get(key).push(item);
+    }
+    return [...seasons].sort((a,b) => number(a[0])-number(b[0]) || collator.compare(a[0],b[0]))
+        .map(([season,items]) => ({kind:'season',name:'Season '+season,season,items}))
+        .concat(unseasoned.sort((a,b) => compareNames(a.Title,b.Title)).map(media));
+}
+function collectionCard(entry) {
+    const button = element('button','card');
+    const box = element('span','cover');
+    artwork(box,entry.items[0],true);
+    const label = entry.kind === 'series' ? 'Series' : entry.kind === 'album' ? 'Album' : 'Season';
+    box.append(element('span','badge',label));
+    button.append(box,element('strong','',entry.name),element('small','',entry.kind === 'album' ? entry.items[0].Artist : label));
+    button.onclick = () => {
+        if (entry.kind === 'season') selectedSeason = entry.season;
+        else collectionKey = entry.key;
+        shown = limit;
+        render();
+        $('browseBack').focus();
+    };
+    return button;
+}
+
 function render() {
     const query = $('search').value.trim().toLowerCase();
     const recent = titles.filter(unfinished).sort((a,b) => b.Updated - a.Updated);
-    spotlight(!query && category === 'all' && (recent[0] || titles.find(t => t.Art) || titles[0]));
+    spotlight(!query && category === 'all' && !collectionKey && (recent[0] || titles.find(t => t.Art) || titles[0]));
     let list = category === 'recent' ? recent : titles;
     if (category.startsWith('folder:')) list = list.filter(t => t.Category === category.slice(7));
+    if (category === 'type:movies') list = list.filter(t => !t.Audio && t.Kind !== 'episodedetails' && !t.ShowTitle);
+    if (category === 'type:shows') list = list.filter(t => !t.Audio && (t.Kind === 'episodedetails' || !!t.ShowTitle));
+    if (category === 'type:music') list = list.filter(t => t.Audio);
     if (query) list = list.filter(t =>
-        [t.Title,t.FileTitle,t.Folder,t.Artist,t.Album,t.Year,t.Genre,t.Category].join(' ').toLowerCase().includes(query));
-    $('count').textContent = list.length.toLocaleString() + (list.length === 1 ? ' title' : ' titles');
-    $('empty').hidden = list.length > 0;
+        [t.Title,t.FileTitle,t.Folder,t.Artist,t.Album,t.Year,t.Genre,t.Category,t.ShowTitle,t.Season,t.Episode].join(' ').toLowerCase().includes(query));
+    if (category !== 'recent') list = [...list].sort((a,b) => compareNames(a.Title,b.Title) || a.ID.localeCompare(b.ID));
+    const roots = rootEntries(list,!query && category !== 'recent');
+    const collection = roots.find(entry => entry.key === collectionKey);
+    if (!collection) collectionKey = selectedSeason = null;
+    const entries = collection ? collectionEntries(collection) : roots;
+    $('browsePath').hidden = !collection;
+    $('browseTitle').textContent = collection ? collection.name + (selectedSeason !== null ? ' · Season '+selectedSeason : '') : '';
+    const count = collection ? collection.items.filter(t => selectedSeason === null || seasonKey(t.Season) === selectedSeason).length : list.length;
+    $('count').textContent = count.toLocaleString() + (count === 1 ? ' title' : ' titles');
+    $('empty').hidden = entries.length > 0;
     $('empty').textContent = !titles.length ? 'No media found. Check your server folders and refresh.' :
         query ? 'No matches. Try another title or artist.' : 'Unfinished titles will appear here.';
     const focused = document.activeElement?.dataset.id;
-    const cards = list.slice(0,shown).map(card);
-    $('grid').replaceChildren(...cards);
+    const cards = [], nodes = [];
+    let previous = null;
+    for (const entry of entries.slice(0,shown)) {
+        if (!collection && category !== 'recent') {
+            const letter = alpha(entry.name);
+            if (letter !== previous) nodes.push(element('h3','letter-heading',letter));
+            previous = letter;
+        }
+        const button = entry.kind === 'media' ? card(entry.item) : collectionCard(entry);
+        cards.push(button);
+        nodes.push(button);
+    }
+    $('grid').replaceChildren(...nodes);
     if (focused) (cards.find(b => b.dataset.id === focused) || $('search')).focus({preventScroll:true});
-    $('more').hidden = shown >= list.length;
+    $('more').hidden = shown >= entries.length;
 }
 $('more').onclick = () => { shown += limit; render(); };
-$('search').oninput = () => { shown = limit; render(); };
+$('search').oninput = () => { collectionKey = selectedSeason = null; shown = limit; render(); };
+$('browseBack').onclick = () => {
+    if (selectedSeason !== null) selectedSeason = null;
+    else collectionKey = null;
+    shown = limit;
+    render();
+    if (!$('browsePath').hidden) $('browseBack').focus();
+    else $('search').focus();
+};
 
 // Serialize writes per player. A stale browser must never overwrite a newer bookmark.
 async function save(p) {

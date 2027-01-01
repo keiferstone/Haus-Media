@@ -21,7 +21,7 @@ internal fun createCatalogState(
             .toSortedSet(String.CASE_INSENSITIVE_ORDER)
     return CatalogState(
         titles = titles,
-        filters = (listOf("All", "Recent") + categories).distinct(),
+        filters = listOf("All", "Recent", MOVIES_FILTER, SHOWS_FILTER, MUSIC_FILTER) + categories.map { FOLDER_FILTER + it },
         isOffline = isOffline,
         errorMessage = errorMessage,
     )

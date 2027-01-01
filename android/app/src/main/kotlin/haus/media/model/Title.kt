@@ -21,11 +21,15 @@ internal data class Title(
     val folder: String = "",
     val fileTitle: String = "",
     val format: String = "mp4",
+    val kind: String = "",
     val artist: String = "",
     val album: String = "",
     val year: String = "",
     val genre: String = "",
     val track: String = "",
+    val showTitle: String = "",
+    val season: String = "",
+    val episode: String = "",
     val overview: String = "",
     val artworkPath: String = "",
     val framePosition: Long = 0,
@@ -37,8 +41,9 @@ internal data class Title(
     val size: Long = 0,
 ) {
     val artworkCacheKey get() = "$id:$artworkPath:$framePosition"
+    val isShow get() = !isAudio && (kind == "episodedetails" || showTitle.isNotBlank())
     val searchableText =
-        listOf(category, folder, name, fileTitle, artist, album, genre, year)
+        listOf(category, folder, name, fileTitle, artist, album, genre, year, showTitle, season, episode)
             .joinToString(" ")
             .lowercase(Locale.ROOT)
 }
@@ -51,11 +56,15 @@ internal fun JSONObject.toTitle() =
         folder = optString("Folder"),
         fileTitle = optString("FileTitle"),
         format = optString("Format"),
+        kind = optString("Kind"),
         artist = optString("Artist"),
         album = optString("Album"),
         year = optString("Year"),
         genre = optString("Genre"),
         track = optString("Track"),
+        showTitle = optString("ShowTitle"),
+        season = optString("Season"),
+        episode = optString("Episode"),
         overview = optString("Overview"),
         artworkPath = optString("Art"),
         framePosition = optLong("FramePosition"),
@@ -75,11 +84,15 @@ internal fun Title.toJson() =
         .put("Folder", folder)
         .put("FileTitle", fileTitle)
         .put("Format", format)
+        .put("Kind", kind)
         .put("Artist", artist)
         .put("Album", album)
         .put("Year", year)
         .put("Genre", genre)
         .put("Track", track)
+        .put("ShowTitle", showTitle)
+        .put("Season", season)
+        .put("Episode", episode)
         .put("Overview", overview)
         .put("Art", artworkPath)
         .put("FramePosition", framePosition)
@@ -100,14 +113,28 @@ internal fun List<Title>.matching(
         filter { title ->
             val matchesFilter =
                 activeFilter == "All" ||
-                    activeFilter == title.category ||
+                    activeFilter == FOLDER_FILTER + title.category ||
+                    activeFilter == MOVIES_FILTER &&
+                    !title.isAudio &&
+                    !title.isShow ||
+                    activeFilter == SHOWS_FILTER &&
+                    title.isShow ||
+                    activeFilter == MUSIC_FILTER &&
+                    title.isAudio ||
                     activeFilter == "Recent" &&
-                    title.position > 0 ||
+                    title.position > 0 &&
+                    (title.duration <= 0 || title.position < title.duration) ||
                     activeFilter == "Downloaded" &&
                     title.id in downloadedIds
             matchesFilter && normalizedQuery in title.searchableText
         }
-    return if (activeFilter == "Recent") matchedTitles.sortedByDescending { it.updated } else matchedTitles
+    return if (activeFilter == "Recent") {
+        matchedTitles.sortedByDescending { it.updated }
+    } else {
+        matchedTitles.sortedWith { a, b ->
+            compareBrowseNames(a.name, b.name).takeIf { it != 0 } ?: a.id.compareTo(b.id)
+        }
+    }
 }
 
 internal fun formatDurationClock(durationMillis: Long): String {

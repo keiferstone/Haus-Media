@@ -14,6 +14,8 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -38,12 +40,22 @@ import haus.media.HausAndroidViewModel
 import haus.media.R
 import haus.media.data.Download
 import haus.media.data.forLibrary
+import haus.media.model.BrowseEntry
 import haus.media.model.CatalogState
+import haus.media.model.CollectionKind
 import haus.media.model.DOWNLOADS_ENDPOINT
+import haus.media.model.FOLDER_FILTER
+import haus.media.model.MOVIES_FILTER
+import haus.media.model.MUSIC_FILTER
+import haus.media.model.SHOWS_FILTER
 import haus.media.model.Title
+import haus.media.model.alphabetGroup
+import haus.media.model.browseEntries
+import haus.media.model.collectionEntries
 import haus.media.model.formatDurationClock
 import haus.media.model.joinMetadataFields
 import haus.media.model.matching
+import haus.media.model.seasonKey
 import haus.media.ui.component.Action
 import haus.media.ui.component.CastButton
 import haus.media.ui.component.Cover
@@ -82,6 +94,15 @@ internal fun LibraryScreen(
         remember(catalogState.titles, viewModel.activeFilter, viewModel.searchQuery, downloadedIds) {
             catalogState.titles.matching(viewModel.activeFilter, viewModel.searchQuery, downloadedIds)
         }
+    val grouped = viewModel.searchQuery.isBlank() && viewModel.activeFilter != "Recent"
+    val rootEntries = remember(filteredTitles, grouped) { browseEntries(filteredTitles, grouped) }
+    val collection = rootEntries.filterIsInstance<BrowseEntry.Collection>().firstOrNull { it.key == viewModel.browseCollectionKey }
+    val entries =
+        if (collection != null) {
+            collectionEntries(collection, viewModel.browseSeason)
+        } else {
+            rootEntries
+        }
     val availableFilters =
         if (downloadedIds.isEmpty() || viewModel.libraryEndpoint == DOWNLOADS_ENDPOINT) {
             catalogState.filters
@@ -96,7 +117,17 @@ internal fun LibraryScreen(
     var shouldRestoreFocus by remember { mutableStateOf(isTv) }
     val scrollToTop: () -> Unit = { coroutineScope.launch { gridState.scrollToItem(0) } }
     val isDownloads = viewModel.libraryEndpoint == DOWNLOADS_ENDPOINT
-    BackHandler(enabled = isDownloads) { viewModel.switchLibrary("") }
+    val goBack: () -> Unit = {
+        when {
+            viewModel.browseSeason != null -> viewModel.browseSeason = null
+            viewModel.browseCollectionKey != null -> viewModel.browseCollectionKey = null
+            isDownloads -> viewModel.switchLibrary("")
+        }
+        viewModel.resumeFocusTitleId = null
+        shouldRestoreFocus = isTv
+        scrollToTop()
+    }
+    BackHandler(enabled = isDownloads || viewModel.browseCollectionKey != null, onBack = goBack)
     Scaffold(
         containerColor = Navy,
         contentWindowInsets = WindowInsets(0),
@@ -107,8 +138,8 @@ internal fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (isDownloads) {
-                        GlyphButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back)) { viewModel.switchLibrary("") }
+                    if (isDownloads || viewModel.browseCollectionKey != null) {
+                        GlyphButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back), onClick = goBack)
                     }
                     Label(stringResource(R.string.brand_wordmark), Modifier.weight(1f), Steel, fontSizeSp = 23, isBold = true, maxLines = 1)
                     if (viewModel.isSampleLibrary) Action(stringResource(R.string.library_exit_sample)) { viewModel.switchLibrary("") }
@@ -123,8 +154,8 @@ internal fun LibraryScreen(
                         Label(stringResource(R.string.brand_wordmark), color = Steel, fontSizeSp = 23, isBold = true, maxLines = 1)
                     },
                     navigation = {
-                        if (isDownloads) {
-                            GlyphButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back)) { viewModel.switchLibrary("") }
+                        if (isDownloads || viewModel.browseCollectionKey != null) {
+                            GlyphButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back), onClick = goBack)
                         }
                     },
                     actions = {
@@ -145,11 +176,15 @@ internal fun LibraryScreen(
             Box(Modifier.padding(horizontal = horizontalMargin)) {
                 Input(viewModel.searchQuery, stringResource(R.string.library_search_hint), isSearch = true) { updatedQuery ->
                     viewModel.searchQuery = updatedQuery
+                    viewModel.browseCollectionKey = null
+                    viewModel.browseSeason = null
                     scrollToTop()
                 }
             }
             FilterStrip(availableFilters, viewModel.activeFilter) { selectedFilter ->
                 viewModel.activeFilter = selectedFilter
+                viewModel.browseCollectionKey = null
+                viewModel.browseSeason = null
                 scrollToTop()
             }
             Column(Modifier.fillMaxSize().padding(horizontal = horizontalMargin)) {
@@ -161,9 +196,31 @@ internal fun LibraryScreen(
                             stringResource(R.string.library_no_downloads)
                         catalogState.titles.isEmpty() -> stringResource(R.string.library_empty)
                         filteredTitles.isEmpty() -> stringResource(R.string.library_no_matches)
-                        else -> pluralStringResource(R.plurals.library_title_count, filteredTitles.size, filteredTitles.size)
+                        else -> {
+                            val count =
+                                if (collection == null) {
+                                    filteredTitles.size
+                                } else if (viewModel.browseSeason == null) {
+                                    collection.titles.size
+                                } else {
+                                    collection.titles.count { seasonKey(it.season) == viewModel.browseSeason }
+                                }
+                            pluralStringResource(R.plurals.library_title_count, count, count)
+                        }
                     }
                 Label(statusMessage, Modifier.padding(bottom = 4.dp), Muted, fontSizeSp = 14)
+                if (collection != null) {
+                    Label(
+                        listOfNotNull(
+                            collection.name,
+                            viewModel.browseSeason?.let { stringResource(R.string.library_season, it) },
+                        ).joinToString(" · "),
+                        Modifier.padding(vertical = 8.dp),
+                        Ice,
+                        fontSizeSp = 20,
+                        isBold = true,
+                    )
+                }
                 val titleGrid: @Composable () -> Unit = {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(if (isTv) 194.dp else 148.dp),
@@ -173,23 +230,74 @@ internal fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(if (isTv) 20.dp else 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(if (isTv) 18.dp else 12.dp),
                     ) {
-                        itemsIndexed(filteredTitles, key = { _, title -> title.id }) { index, title ->
-                            val isFocusTarget =
-                                shouldRestoreFocus &&
-                                    (viewModel.resumeFocusTitleId == title.id || (viewModel.resumeFocusTitleId == null && index == 0))
-                            TitleCard(
-                                viewModel = viewModel,
-                                title = title,
-                                download = downloadStates[title.id],
-                                modifier = if (isFocusTarget) Modifier.focusRequester(initialFocusRequester) else Modifier,
-                                onPlay = { viewModel.refresh(title.id) },
-                                onShowDetails = { onOpenDetails(title) },
-                            )
-                            if (isFocusTarget) {
-                                LaunchedEffect(Unit) {
-                                    initialFocusRequester.requestFocus()
-                                    shouldRestoreFocus = false
-                                    viewModel.resumeFocusTitleId = null
+                        entries.forEachIndexed { index, entry ->
+                            val group = if (collection == null && viewModel.activeFilter != "Recent") alphabetGroup(entry.name) else null
+                            val previous = entries.getOrNull(index - 1)?.let { alphabetGroup(it.name) }
+                            if (group != null && group != previous) {
+                                item(key = "header:$group:$index", span = { GridItemSpan(maxLineSpan) }) {
+                                    Label(group, color = Steel, fontSizeSp = 20, isBold = true)
+                                }
+                            }
+                            item(key = entry.key) {
+                                val isFocusTarget =
+                                    shouldRestoreFocus &&
+                                        (
+                                            (entry is BrowseEntry.Media && viewModel.resumeFocusTitleId == entry.title.id) ||
+                                                (viewModel.resumeFocusTitleId == null && index == 0)
+                                        )
+                                val modifier = if (isFocusTarget) Modifier.focusRequester(initialFocusRequester) else Modifier
+                                when (entry) {
+                                    is BrowseEntry.Media ->
+                                        TitleCard(
+                                            viewModel = viewModel,
+                                            title = entry.title,
+                                            download = downloadStates[entry.title.id],
+                                            modifier = modifier,
+                                            onPlay = { viewModel.refresh(entry.title.id) },
+                                            onShowDetails = { onOpenDetails(entry.title) },
+                                        )
+                                    is BrowseEntry.Collection ->
+                                        CollectionCard(
+                                            viewModel,
+                                            entry.titles.first(),
+                                            entry.name,
+                                            stringResource(
+                                                if (entry.kind ==
+                                                    CollectionKind.SERIES
+                                                ) {
+                                                    R.string.library_series
+                                                } else {
+                                                    R.string.library_album
+                                                },
+                                            ),
+                                            modifier,
+                                        ) {
+                                            viewModel.browseCollectionKey = entry.key
+                                            viewModel.browseSeason = null
+                                            viewModel.resumeFocusTitleId = null
+                                            shouldRestoreFocus = isTv
+                                            scrollToTop()
+                                        }
+                                    is BrowseEntry.Season ->
+                                        CollectionCard(
+                                            viewModel,
+                                            entry.titles.first(),
+                                            stringResource(R.string.library_season, entry.number),
+                                            "",
+                                            modifier,
+                                        ) {
+                                            viewModel.browseSeason = entry.number
+                                            viewModel.resumeFocusTitleId = null
+                                            shouldRestoreFocus = isTv
+                                            scrollToTop()
+                                        }
+                                }
+                                if (isFocusTarget) {
+                                    LaunchedEffect(Unit) {
+                                        initialFocusRequester.requestFocus()
+                                        shouldRestoreFocus = false
+                                        viewModel.resumeFocusTitleId = null
+                                    }
                                 }
                             }
                         }
@@ -219,6 +327,8 @@ internal fun FilterStrip(
     val isTv = LocalIsTv.current
     val listState = rememberLazyListState()
     var lastTappedFilter by remember { mutableStateOf<String?>(null) }
+    var foldersExpanded by remember { mutableStateOf(false) }
+    val folderFilters = filters.filter { it.startsWith(FOLDER_FILTER) }
     val horizontalInset = if (isTv) 12.dp else MobileMargin
     val gutterPixels = with(LocalDensity.current) { horizontalInset.toPx() }
     val bringIntoViewSpec =
@@ -261,11 +371,19 @@ internal fun FilterStrip(
             contentPadding = PaddingValues(horizontal = horizontalInset, vertical = if (isTv) 8.dp else 4.dp),
             horizontalArrangement = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp),
         ) {
-            items(filters, key = { it }) { filterName ->
+            items(filters.filterNot { it.startsWith(FOLDER_FILTER) }, key = { it }) { filterName ->
                 val isSelected = filterName == selectedFilter
+                val label =
+                    when (filterName) {
+                        MOVIES_FILTER -> stringResource(R.string.library_filter_movies)
+                        SHOWS_FILTER -> stringResource(R.string.library_filter_shows)
+                        MUSIC_FILTER -> stringResource(R.string.library_filter_music)
+                        "Recent" -> stringResource(R.string.library_filter_recent)
+                        else -> filterName
+                    }
                 if (isTv) {
                     androidx.tv.material3.FilterChip(isSelected, { onSelectFilter(filterName) }) {
-                        androidx.tv.material3.Text(filterName)
+                        androidx.tv.material3.Text(label)
                     }
                 } else {
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -289,13 +407,93 @@ internal fun FilterStrip(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 if (isSelected) Symbol(R.drawable.ic_check, null, Ice, sizeDp = 18)
-                                Text(filterName)
+                                Text(label)
                             }
                         },
                     )
                 }
             }
+            if (folderFilters.isNotEmpty()) {
+                item(key = "folders-menu") {
+                    val selectedFolder = selectedFilter.takeIf { it in folderFilters }
+                    val label =
+                        selectedFolder?.let {
+                            stringResource(R.string.library_filter_folder, it.removePrefix(FOLDER_FILTER))
+                        } ?: stringResource(R.string.library_filter_folders)
+                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                    val menuFocusRequester = remember { FocusRequester() }
+                    LaunchedEffect(selectedFolder, lastTappedFilter) {
+                        if (!isTv && selectedFolder != null && lastTappedFilter == selectedFolder) {
+                            bringIntoViewRequester.bringIntoView()
+                            lastTappedFilter = null
+                        }
+                    }
+                    Box(Modifier.bringIntoViewRequester(bringIntoViewRequester)) {
+                        if (isTv) {
+                            androidx.tv.material3.FilterChip(selectedFolder != null, { foldersExpanded = true }) {
+                                androidx.tv.material3.Text(label)
+                            }
+                        } else {
+                            FilterChip(
+                                selected = selectedFolder != null,
+                                onClick = { foldersExpanded = true },
+                                label = { Text(label) },
+                            )
+                        }
+                        DropdownMenu(expanded = foldersExpanded, onDismissRequest = { foldersExpanded = false }) {
+                            folderFilters.forEachIndexed { index, folder ->
+                                val focusTarget = isTv && (folder == selectedFolder || selectedFolder == null && index == 0)
+                                DropdownMenuItem(
+                                    text = { Text(folder.removePrefix(FOLDER_FILTER)) },
+                                    onClick = {
+                                        foldersExpanded = false
+                                        lastTappedFilter = folder
+                                        onSelectFilter(folder)
+                                    },
+                                    modifier = if (focusTarget) Modifier.focusRequester(menuFocusRequester) else Modifier,
+                                )
+                                if (focusTarget) {
+                                    LaunchedEffect(Unit) { menuFocusRequester.requestFocus() }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+private fun CollectionCard(
+    viewModel: HausAndroidViewModel,
+    cover: Title,
+    name: String,
+    subtitle: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val isTv = LocalIsTv.current
+    val shape = RoundedCornerShape(16.dp)
+    val content: @Composable ColumnScope.() -> Unit = {
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Slate, Panel))).padding(if (isTv) 10.dp else MobileGap)) {
+            Cover(viewModel, cover, Modifier.fillMaxWidth().height(if (isTv) 116.dp else 104.dp), contentScale = ContentScale.Crop)
+            Spacer(Modifier.height(8.dp))
+            Label(name, Modifier.heightIn(min = 46.dp), fontSizeSp = 17, isBold = true, maxLines = 2)
+            Label(subtitle, color = Muted, fontSizeSp = 13, maxLines = 1)
+        }
+    }
+    if (isTv) {
+        androidx.tv.material3.Card(
+            onClick = onClick,
+            modifier = modifier,
+            shape = TvCardDefaults.shape(shape = shape),
+            border = TvCardDefaults.border(focusedBorder = androidx.tv.material3.Border(BorderStroke(3.dp, Ice), shape = shape)),
+            content = content,
+        )
+    } else {
+        Card(onClick = onClick, modifier = modifier, shape = shape, content = content)
     }
 }
 

@@ -24,6 +24,7 @@ type Item struct {
 	MetadataDetails
 	FileTitle                           string
 	ID, Title, Folder, Category, Format string
+	Kind                                string `json:",omitempty"`
 	Audio                               bool
 	path                                string
 	Size                                int64
@@ -119,7 +120,9 @@ func (l *Library) scan(roots []string) error {
 			if err != nil {
 				return err
 			}
-			next[id] = Item{ID: id, Title: title, FileTitle: title, Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path, mediaRoot: root, Size: info.Size()}
+			item := Item{ID: id, Title: title, FileTitle: title, Folder: folder, Category: category, Format: format, Audio: strings.HasPrefix(mime, "audio"), path: path, mediaRoot: root, Size: info.Size()}
+			item.Kind = kindOf(item)
+			next[id] = item
 			return nil
 		})
 		if err != nil {

@@ -3,7 +3,14 @@ package haus.media
 import haus.media.data.Download
 import haus.media.data.SyncAction
 import haus.media.data.reconcileProgress
+import haus.media.model.BrowseEntry
+import haus.media.model.MOVIES_FILTER
+import haus.media.model.MUSIC_FILTER
+import haus.media.model.SHOWS_FILTER
 import haus.media.model.Title
+import haus.media.model.alphabetGroup
+import haus.media.model.browseEntries
+import haus.media.model.collectionEntries
 import haus.media.model.formatDurationClock
 import haus.media.model.joinMetadataFields
 import haus.media.model.matching
@@ -39,13 +46,14 @@ class LibraryTest {
     @Test fun recentUsesLatestUnfinishedBookmark() {
         assertEquals(listOf(movieTitle, songTitle), sampleTitles.matching("Recent", ""))
         assertEquals(listOf(songTitle), sampleTitles.matching("Recent", " JUNIPER "))
+        assertTrue(listOf(movieTitle.copy(position = 100, duration = 100)).matching("Recent", "").isEmpty())
     }
 
     @Test fun searchRespectsActiveCategoryAndMetadata() {
         for (searchTerm in listOf("routes", "FOLK", "2017", "Juniper")) {
-            assertEquals(listOf(songTitle), sampleTitles.matching("Music", searchTerm))
+            assertEquals(listOf(songTitle), sampleTitles.matching("folder:Music", searchTerm))
         }
-        assertTrue(sampleTitles.matching("Music", "blue").isEmpty())
+        assertTrue(sampleTitles.matching("folder:Music", "blue").isEmpty())
         assertEquals(listOf(movieTitle), sampleTitles.matching("All", "untagged"))
         assertEquals(listOf(movieTitle), sampleTitles.matching("All", "season"))
     }
@@ -72,5 +80,76 @@ class LibraryTest {
     @Test fun durationAndLabels() {
         assertEquals("1:02:03", formatDurationClock(3723000))
         assertEquals("Routes  ·  Folk", joinMetadataFields("Routes", "", "Routes", "Folk"))
+    }
+
+    @Test fun browseGroupsSeriesAndAlbumsWithoutMixingFolders() {
+        val first =
+            Title(
+                id = "s1",
+                name = "Episode 10",
+                category = "TV",
+                folder = "TV/Ridge/Season 2",
+                showTitle = "Ridge",
+                season = "2",
+                episode = "10",
+            )
+        val second = first.copy(id = "s2", name = "Episode 2", season = "02", episode = "2")
+        val otherShow = first.copy(id = "s3", folder = "TV/Other/Ridge/Season 2")
+        val track10 = songTitle.copy(id = "a1", folder = "Music/Juniper/Routes", track = "10")
+        val track2 = track10.copy(id = "a2", track = "2")
+        val unknown = songTitle.copy(id = "a3", folder = "", album = "")
+        val entries = browseEntries(listOf(first, second, otherShow, track10, track2, unknown, movieTitle), true)
+        val series = entries.filterIsInstance<BrowseEntry.Collection>().filter { it.name == "Ridge" }
+        assertEquals(2, series.size)
+        val season = collectionEntries(series.first { it.titles.size == 2 }, null).single() as BrowseEntry.Season
+        assertEquals(
+            listOf("s2", "s1"),
+            collectionEntries(
+                series.first {
+                    it.titles.size == 2
+                },
+                season.number,
+            ).map { (it as BrowseEntry.Media).title.id },
+        )
+        val album = entries.filterIsInstance<BrowseEntry.Collection>().single { it.name == "Routes" }
+        assertEquals(listOf("a2", "a1"), collectionEntries(album, null).map { (it as BrowseEntry.Media).title.id })
+        assertTrue(entries.filterIsInstance<BrowseEntry.Media>().any { it.title.id == "a3" })
+    }
+
+    @Test fun seriesAtLibraryRootGroupsAcrossSeasonFolders() {
+        val first = movieTitle.copy(id = "s1", category = "Season 1", folder = "Season 1", showTitle = "Ridge", season = "1")
+        val second = first.copy(id = "s2", category = "Season 2", folder = "Season 2", season = "2")
+        val collection = browseEntries(listOf(first, second), true).single() as BrowseEntry.Collection
+        assertEquals(listOf("1", "2"), collectionEntries(collection, null).map { (it as BrowseEntry.Season).number })
+    }
+
+    @Test fun albumOrdersTracksWithinEachDisc() {
+        val first = songTitle.copy(id = "a1", folder = "Music/Juniper/Routes/Disc 1", track = "2")
+        val second = first.copy(id = "a2", folder = "Music/Juniper/Routes/Disc 2", track = "1")
+        val album = browseEntries(listOf(second, first), true).single() as BrowseEntry.Collection
+        assertEquals(listOf("a1", "a2"), collectionEntries(album, null).map { (it as BrowseEntry.Media).title.id })
+    }
+
+    @Test fun browseFiltersAndSearchUseShowMetadata() {
+        val episode = movieTitle.copy(id = "episode", kind = "episodedetails", showTitle = "Ridge", season = "2", episode = "4")
+        val unknownEpisode = movieTitle.copy(id = "unknown", kind = "episodedetails")
+        val titles = listOf(songTitle, movieTitle, episode, unknownEpisode)
+        assertEquals(listOf("episode"), titles.matching(SHOWS_FILTER, "ridge").map { it.id })
+        assertEquals(listOf("episode", "unknown"), titles.matching(SHOWS_FILTER, "").map { it.id }.sorted())
+        assertEquals(listOf(movieTitle), titles.matching(MOVIES_FILTER, ""))
+        assertEquals(listOf(songTitle), titles.matching(MUSIC_FILTER, ""))
+    }
+
+    @Test fun alphabeticGroupsUseNaturalOrderAndKeepSymbolsLast() {
+        val titles =
+            listOf(
+                movieTitle.copy(id = "1", name = "10 Things"),
+                movieTitle.copy(id = "2", name = "Alpha 10"),
+                movieTitle.copy(id = "3", name = "Alpha 2"),
+                movieTitle.copy(id = "4", name = "Écho"),
+            )
+        assertEquals(listOf("3", "2", "4", "1"), titles.matching("All", "").map { it.id })
+        assertEquals("E", alphabetGroup("Écho"))
+        assertEquals("#", alphabetGroup("10 Things"))
     }
 }

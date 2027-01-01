@@ -1,11 +1,25 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 )
+
+func TestBrowseKindAvailableWithoutMetadata(t *testing.T) {
+	i := Item{FileTitle: "S02E03", path: filepath.Join("Shows", "S02E03.mkv")}
+	i.resolve(metadataRecord{}, false)
+	data, err := json.Marshal(i)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct{ Kind string }
+	if err := json.Unmarshal(data, &result); err != nil || result.Kind != "episodedetails" {
+		t.Fatalf("episode kind was not exposed: %s (%v)", data, err)
+	}
+}
 
 func TestManagerLocalPriority(t *testing.T) {
 	dir, _ := filepath.EvalSymlinks(t.TempDir())

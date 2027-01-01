@@ -51,6 +51,15 @@
     <!-- Library -->
     <string name="library_exit_sample">Exit sample</string>
     <string name="library_search_hint">Search titles, artists, albums…</string>
+    <string name="library_filter_movies">Movies</string>
+    <string name="library_filter_shows">Shows</string>
+    <string name="library_filter_music">Music</string>
+    <string name="library_filter_recent">Continue watching</string>
+    <string name="library_filter_folders">Folders</string>
+    <string name="library_filter_folder">Folders: %1$s</string>
+    <string name="library_season">Season %1$s</string>
+    <string name="library_series">Series</string>
+    <string name="library_album">Album</string>
     <string name="library_updating">Updating library…</string>
     <string name="library_no_downloads">No downloads</string>
     <string name="library_empty">Library empty. Check your media folders.</string>
