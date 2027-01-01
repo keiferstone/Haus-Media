@@ -24,8 +24,17 @@ Run `./play/build-website.ps1` in PowerShell 7 with Go installed to regenerate d
 
 The public site is served from the root of the gh-pages branch. Use a separate checkout for site edits. Update privacy.html whenever android/app/src/main/assets/privacy.txt changes. Check the Pages deployment under Actions and verify both live URLs before submitting to Play.
 
-For each server release, tag the tested commit as server-vX.Y.Z and build from that revision. Update the compatibility notes in README.md, play/index.html and the live gh-pages index. The Android and server versions can differ. Check the public setup guide and privacy policy for outdated dashboard labels after a wording change.
+### Release the Ubuntu server
 
-The installation buttons resolve to the [latest GitHub Release](https://github.com/keiferstone/Haus-Media/releases/latest). Attach both haus-ubuntu.zip and SHA256SUMS from the same build to every latest release. Keep future Android-only releases out of the latest slot unless you change both site links. Verify the downloaded ZIP against SHA256SUMS and the original build. Never attach the Play release packet, upload key, local configuration or private build directory.
+1. Merge the intended server changes into main. Update the compatibility notes in README.md, play/index.html and the live gh-pages index when needed. Check the public setup guide and privacy policy for outdated dashboard labels.
+2. Open [Actions → Ubuntu server](https://github.com/keiferstone/Haus-Media/actions/workflows/server-release.yml) and choose **Run workflow** on **main**. Leave **verify** selected for a dry run. Server changes in pull requests and pushes to main also trigger verification.
+3. To publish, select **publish**, enter a new server version such as `1.1.2` without a prefix, and supply a release summary with upgrade instructions. The version must be higher than the latest release. Let the workflow create the tag.
+4. Check the run summary and [latest release](https://github.com/keiferstone/Haus-Media/releases/latest). Confirm the public setup guide still matches the release. Android and server versions can differ.
+
+Verification runs Go module checks, vet, race-enabled tests, dashboard syntax checks and govulncheck on the source and both Linux binaries. It checks the ZIP inventory and both checksum manifests. The tested ZIP and checksum are available as a workflow artifact for seven days.
+
+Only the manual publish job can write releases. It checks the tested ZIP digest and the current main commit, then publishes `server-vX.Y.Z` with `haus-ubuntu.zip` and `SHA256SUMS` using GitHub’s built-in token. It downloads both public files through the same latest-release links used by the site and compares their bytes. This does not install the server on Ubuntu or publish an Android app.
+
+If main moves, run the workflow again from the new tip. If publication or the public download check fails, inspect the tag, draft and published assets before retrying. A release may already be live. Keep Android-only releases out of GitHub’s latest slot while the site uses these URLs.
 
 See [Fastlane deployment setup](FASTLANE.md) for GitHub Actions, Google Cloud federation and manual production approval.

@@ -195,6 +195,8 @@ Open the dashboard as described above. To start at boot and stay running after l
 
 ### Updates and backups
 
+Maintainers can [verify and publish Ubuntu releases through GitHub Actions](play/README.md#release-the-ubuntu-server).
+
 Stop the service with `systemctl --user stop haus-media`. Back up `progress.json`, its metadata directory and `progress.json.access.json` privately. Replace the binary and run `systemctl --user start haus-media`. Keep the state path and mounts unchanged.
 
 **Server 1.1.0 to 1.1.1** keeps your approved devices, password and access mode. Keep the Android 1.1.0 apps. After restarting, reload the dashboard and sign in again.
