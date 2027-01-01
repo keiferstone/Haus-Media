@@ -94,7 +94,7 @@ Fresh builds use Android's debug signing key. To reuse the custom debug key, res
 
 ### Android build size
 
-Release builds use R8 optimization, code shrinking and resource shrinking with obfuscation disabled. Keep the LibVLC JNI rules in `android/app/proguard-rules.pro` when updating the player. Debug builds skip shrinking. The universal debug APK contains native libraries for all supported CPU architectures. Google Play delivers the matching native libraries from the release bundle. Sample media stays available offline.
+Release builds use R8 to optimize and obfuscate code and remove unused code and resources. To decode crash reports, use `android/app/build/outputs/mapping/release/mapping.txt` from the matching build. The Android App Bundle also includes this mapping. Keep the LibVLC JNI rules in `android/app/proguard-rules.pro` when updating the player. Debug builds skip shrinking and obfuscation. The universal debug APK contains native libraries for all supported CPU architectures. Google Play delivers the matching native libraries from the release bundle. Sample media stays available offline.
 
 ### Android client and tests
 

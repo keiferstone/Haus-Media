@@ -180,7 +180,11 @@ class HausUiTest {
         composeRule.onNodeWithText("Tidal Light").performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitUntil(20000) { viewModel.activePlayback?.isSeekable == true }
         composeRule.onNodeWithContentDescription("Pause").assertIsFocused()
-        composeRule.runOnIdle { viewModel.activePlayback!!.areControlsVisible = false }
+        composeRule.runOnIdle {
+            // A saved position plus the 30-second skip can end this 40-second sample.
+            viewModel.activePlayback!!.seekTo(0)
+            viewModel.activePlayback!!.areControlsVisible = false
+        }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { check(viewModel.activePlayback!!.positionMillis >= 30000L) }
         composeRule
