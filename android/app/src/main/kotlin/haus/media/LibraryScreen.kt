@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.tv.material3.CardDefaults as TvCardDefaults
@@ -38,10 +39,21 @@ internal fun LibraryScreen(
     details: (Title) -> Unit,
 ) {
     val tv = IsTV.current
+    val downloads by model.downloads.collectAsStateWithLifecycle()
+    val saved = downloads.keys
     val titles =
-        remember(state.titles, model.filter, model.query) {
-            state.titles.matching(model.filter, model.query)
+        remember(state.titles, model.filter, model.query, saved) {
+            state.titles.matching(model.filter, model.query, saved)
         }
+    val filters =
+        if (saved.isEmpty() || model.base == DOWNLOADS) {
+            state.filters
+        } else {
+            state.filters.take(2) + "Downloaded" + state.filters.drop(2)
+        }
+    LaunchedEffect(saved.isEmpty()) {
+        if (saved.isEmpty() && model.filter == "Downloaded") model.filter = "All"
+    }
     val scope = rememberCoroutineScope()
     val initial = remember { FocusRequester() }
     var restoreFocus by remember { mutableStateOf(tv) }
@@ -55,15 +67,20 @@ internal fun LibraryScreen(
             ) {
                 Label("H A U S", Modifier.weight(1f), Steel, 23, true, 1)
                 if (model.sample) Action("Exit sample") { model.switchLibrary("") }
+                if (model.base == DOWNLOADS) Action("Exit downloads") { model.switchLibrary("") }
                 Action("Refresh") { model.refresh() }
-                Action("Settings", onClick = settings)
+                if (model.base != DOWNLOADS) Action("Settings", onClick = settings)
             }
         } else {
             MobileBar(
                 title = { Label("H A U S", color = Steel, size = 23, bold = true, lines = 1) },
                 actions = {
                     if (model.sample) TextButton({ model.switchLibrary("") }) { Text("Exit sample") }
-                    GlyphButton(R.drawable.ic_settings, "Settings", onClick = settings)
+                    if (model.base == DOWNLOADS) {
+                        TextButton({ model.switchLibrary("") }) { Text("Exit downloads") }
+                    } else {
+                        GlyphButton(R.drawable.ic_settings, "Settings", onClick = settings)
+                    }
                     CastButton(model)
                 },
             )
@@ -75,7 +92,7 @@ internal fun LibraryScreen(
                 reset()
             }
         }
-        FilterStrip(state.filters, model.filter) {
+        FilterStrip(filters, model.filter) {
             model.filter = it
             reset()
         }
@@ -84,6 +101,7 @@ internal fun LibraryScreen(
                 when {
                     state.loading -> "Updating library…"
                     state.error != null -> state.error
+                    state.titles.isEmpty() && model.base == DOWNLOADS -> "No downloads"
                     state.titles.isEmpty() -> "Library empty. Check your media folders."
                     titles.isEmpty() -> "No matching titles"
                     titles.size == 1 -> "1 title"
@@ -104,6 +122,7 @@ internal fun LibraryScreen(
                         TitleCard(
                             model,
                             item,
+                            downloads[item.id],
                             if (target) Modifier.focusRequester(initial) else Modifier,
                             { model.refresh(item.id) },
                             { details(item) },
@@ -225,6 +244,7 @@ internal fun FilterStrip(
 private fun TitleCard(
     model: HausModel,
     title: Title,
+    download: Download?,
     modifier: Modifier,
     play: () -> Unit,
     details: () -> Unit,
@@ -249,7 +269,22 @@ private fun TitleCard(
             Label(meta.ifEmpty { title.folder.ifEmpty { title.category } }, color = Muted, size = 13, lines = 1)
             Row(Modifier.heightIn(min = if (tv) 30.dp else 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Symbol(R.drawable.ic_play_arrow, null, tint, 18)
-                Label(if (title.position > 0) "Resume  " + clock(title.position) else "Play", color = tint, size = 13, lines = 1)
+                Label(
+                    if (title.position > 0) "Resume  " + clock(title.position) else "Play",
+                    Modifier.weight(1f),
+                    tint,
+                    13,
+                    lines = 1,
+                )
+                if (download != null) {
+                    val status =
+                        when {
+                            download.done -> "Saved"
+                            download.failed -> "Failed"
+                            else -> "${download.percent}%"
+                        }
+                    Label(status, color = Muted, size = 12, lines = 1)
+                }
             }
             Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
                 if (title.position > 0) {

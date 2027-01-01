@@ -198,6 +198,8 @@ func (l *Library) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", formats[item.Format])
+	// Android resumes interrupted downloads only when the server identifies the file version.
+	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size()))
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 

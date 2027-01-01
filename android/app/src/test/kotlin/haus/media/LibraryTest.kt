@@ -46,6 +46,19 @@ class LibraryTest {
         assertFalse(song.copy(category = "Audiobooks").music)
     }
 
+    @Test fun offlineProgressAsksOnlyWhenBothSidesChanged() {
+        val title = movie.copy(position = 5000, version = 3)
+        val server = movie.copy(position = 9000, version = 4)
+        assertEquals(Sync.PULL, reconcile(Download(title, 1), server))
+        assertEquals(Sync.PUSH, reconcile(Download(title, 1, dirty = true), server.copy(version = 3)))
+        assertEquals(Sync.ASK, reconcile(Download(title, 1, dirty = true), server))
+        assertEquals(Sync.PULL, reconcile(Download(title, 1, dirty = true), server.copy(position = 5000)))
+    }
+
+    @Test fun downloadedFilter() {
+        assertEquals(listOf(movie), items.matching("Downloaded", "", setOf("2")))
+    }
+
     @Test fun durationAndLabels() {
         assertEquals("1:02:03", clock(3723000))
         assertEquals("Routes  ·  Folk", describe("Routes", "", "Routes", "Folk"))

@@ -4,7 +4,7 @@ Effective December 30, 2026
 Haus Media is a free player for your own media. No Haus Media account is required. The app contains no advertising, purchases or analytics SDK. The developer does not operate a central library or collect your playback history.
 
 Your device
-The app stores your server address and device credential in private app storage. Search and filtering run on the device. The sample library uses bundled silent clips and stores sample progress locally. Playback notifications may show the current title on the lock screen.
+The app stores your server address and device credential in private app storage. Downloaded media, its details, artwork and playback progress are kept in app storage until you remove the download, clear app storage or uninstall. Android's download service receives the download address, which includes the device credential. Downloads may use Wi-Fi or mobile data. Progress made offline is sent to your server when it can be reached again. Search and filtering run on the device. The sample library uses bundled silent clips and stores sample progress locally. Playback notifications may show the current title on the lock screen.
 
 Your server
 App v1.0 stores the shared pairing key on your device and sends it to the server address you enter. Anyone with the key and network access can browse media and change shared settings. Rotate the key on the server to revoke shared access.
@@ -20,7 +20,7 @@ Online metadata, artwork downloads and automatic matching start off on a new ser
 Opening Cast searches the local network for receiver names and addresses. When you choose a device and play a title, your phone relays the stream to that receiver. Playback can continue in the background. The receiver and its services may process media and usage information under their own policies.
 
 Retention and control
-Settings → Forget server removes saved connection details from this device. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and match settings, or revoke individual devices in the v1.1.0 dashboard. Forgetting a server locally leaves its approval on the server until revoked. Turning off online lookups in Library metadata cancels requests and rebuilds results locally. Local corrections remain. Clearing local caches does not delete records held by external providers.
+Settings → Forget server removes saved connection details from this device and cancels unfinished downloads; finished downloads stay. Clearing app storage also removes local sample history. Server files persist until removed. The server operator can stop the service and remove progress.json and its metadata cache to erase shared history and match settings, or revoke individual devices in the v1.1.0 dashboard. Forgetting a server locally leaves its approval on the server until revoked. Turning off online lookups in Library metadata cancels requests and rebuilds results locally. Local corrections remain. Clearing local caches does not delete records held by external providers.
 
 Contact
 For privacy questions, contact Haus Media at appsbykeif@gmail.com. Do not send credentials or private media. Support messages are used to respond to your request. Ask us to delete your correspondence when support is complete.

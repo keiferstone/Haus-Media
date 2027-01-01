@@ -1,6 +1,8 @@
 package haus.media
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.runtime.*
@@ -9,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import org.json.JSONObject
+import java.io.IOException
 import java.security.SecureRandom
 
 internal data class Catalog(
@@ -16,7 +19,17 @@ internal data class Catalog(
     val filters: List<String> = listOf("All", "Recent"),
     val loading: Boolean = false,
     val error: String? = null,
+    val offline: Boolean = false,
 )
+
+private fun catalogOf(
+    titles: List<Title>,
+    offline: Boolean = false,
+    error: String? = null,
+): Catalog {
+    val categories = titles.map { it.category }.filter { it.isNotBlank() }.toSortedSet(String.CASE_INSENSITIVE_ORDER)
+    return Catalog(titles, (listOf("All", "Recent") + categories).distinct(), offline = offline, error = error)
+}
 
 internal class HausModel(
     app: Application,
@@ -41,6 +54,18 @@ internal class HausModel(
     )
         private set
     val sample get() = base == SAMPLE
+    val server get() = "/device/" in base
+    val downloads = library.downloads.state
+    var conflicts by mutableStateOf(emptyList<Conflict>())
+        private set
+    private var polling: Job? = null
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)!!
+    private val reconnect =
+        object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                viewModelScope.launch { if (catalog.value.offline) refresh() }
+            }
+        }
     var query by mutableStateOf("")
     var filter by mutableStateOf("All")
     var player by mutableStateOf<Playback?>(null)
@@ -65,12 +90,23 @@ internal class HausModel(
     }
 
     fun resume() {
+        if (!active) connectivity.registerDefaultNetworkCallback(reconnect)
         active = true
+        polling?.cancel()
+        polling =
+            viewModelScope.launch {
+                while (true) {
+                    withContext(Dispatchers.IO) { library.downloads.poll() }
+                    delay(1000)
+                }
+            }
         refresh()
     }
 
     fun pause() {
+        if (active) connectivity.unregisterNetworkCallback(reconnect)
         active = false
+        polling?.cancel()
         picker = false
         loading?.cancel()
         player?.let { if (!CastService.running(it)) closePlayer() }
@@ -84,15 +120,16 @@ internal class HausModel(
             query = ""
             filter = "All"
             resumeId = null
+            conflicts = emptyList()
             catalog.value = Catalog()
         }
+        // Finished downloads stay; unfinished ones still need the forgotten credential.
+        if (server && endpoint.isEmpty()) library.downloads.cancelPending()
         base = endpoint
-        if (!sample) {
-            if (base.isEmpty()) {
-                prefs.edit().clear().apply()
-            } else {
-                prefs.edit().putString("base", base).apply()
-            }
+        if (base.isEmpty()) {
+            prefs.edit().clear().apply()
+        } else if (server) {
+            prefs.edit().putString("base", base).apply()
         }
         refresh()
     }
@@ -154,26 +191,113 @@ internal class HausModel(
             viewModelScope.launch {
                 try {
                     if (id == null) {
-                        val titles = library.list(endpoint)
-                        val categories = titles.map { it.category }.filter { it.isNotBlank() }.toSortedSet(String.CASE_INSENSITIVE_ORDER)
-                        val filters = (listOf("All", "Recent") + categories).distinct()
-                        if (filter !in filters) filter = "All"
-                        catalog.value = Catalog(titles, filters)
-                    } else {
+                        show(endpoint)
+                    } else if (readyToPlay(endpoint, id, restart)) {
                         val (title, uri) = library.open(endpoint, id)
                         catalog.update { it.copy(loading = false) }
                         resumeId = id
                         player = Playback(this@HausModel, if (restart) title.copy(position = 0) else title, uri, endpoint)
+                    } else {
+                        catalog.update { it.copy(loading = false) }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: AccessEnded) {
                     switchLibrary("")
                     notifyUser("Device access ended. Choose your server to reconnect.")
-                } catch (_: Exception) {
-                    catalog.update { it.copy(loading = false, error = "Unable to open media. Check your connection and refresh.") }
+                } catch (e: Exception) {
+                    val saved = library.downloads.titles()
+                    if (id == null && e is IOException && saved.isNotEmpty()) {
+                        publish(catalogOf(saved, offline = true, error = "Server unreachable. Showing downloads."))
+                    } else {
+                        catalog.update { it.copy(loading = false, error = "Unable to open media. Check your connection and refresh.") }
+                    }
                 }
             }
+    }
+
+    private fun publish(next: Catalog) {
+        if (filter !in next.filters && filter != "Downloaded") filter = "All"
+        catalog.value = next
+    }
+
+    private suspend fun show(endpoint: String) {
+        var titles = library.list(endpoint)
+        if ("/device/" in endpoint) {
+            conflicts = library.sync(endpoint, titles)
+            val saved = library.downloads.state.value
+            val listed = titles.mapTo(mutableSetOf()) { it.id }
+            titles =
+                titles.map { title ->
+                    val local = saved[title.id]?.title ?: return@map title
+                    title.copy(position = local.position, updated = local.updated)
+                } + library.downloads.titles().filterNot { it.id in listed }
+        }
+        publish(catalogOf(titles))
+    }
+
+    // Reconciles a downloaded title before playing it, unless the server can't be reached.
+    private suspend fun readyToPlay(
+        endpoint: String,
+        id: String,
+        restart: Boolean,
+    ): Boolean {
+        if ("/device/" !in endpoint || catalog.value.offline || !library.downloads.ready(id)) return true
+        val conflict =
+            try {
+                library.sync(endpoint, listOf(library.fetch(endpoint, id))).firstOrNull()
+            } catch (e: AccessEnded) {
+                throw e
+            } catch (_: IOException) {
+                null
+            }
+        if (conflict == null) return true
+        if (restart) {
+            // Starting over replaces both positions.
+            library.downloads.synced(id, conflict.server.version)
+            return true
+        }
+        conflicts = listOf(conflict.copy(play = true))
+        return false
+    }
+
+    fun resolve(keepDevice: Boolean) {
+        val conflict = conflicts.firstOrNull() ?: return
+        val endpoint = base
+        conflicts = conflicts.drop(1)
+        viewModelScope.launch {
+            try {
+                library.resolve(endpoint, conflict, keepDevice)
+                if (endpoint == base) refresh(conflict.local.id.takeIf { conflict.play })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notifyUser("Progress could not be synced. Refresh to try again.")
+            }
+        }
+    }
+
+    fun postponeConflict() {
+        conflicts = conflicts.drop(1)
+    }
+
+    fun download(id: String) {
+        val endpoint = base
+        viewModelScope.launch {
+            try {
+                library.download(endpoint, id)
+                notifyUser("Download started")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notifyUser("Download could not start. Check your connection and storage.")
+            }
+        }
+    }
+
+    fun removeDownload(id: String) {
+        library.downloads.remove(id)
+        refresh()
     }
 
     fun update(
@@ -220,6 +344,7 @@ internal class HausModel(
     }
 
     override fun onCleared() {
+        if (active) connectivity.unregisterNetworkCallback(reconnect)
         player?.close()
         cast.release()
     }

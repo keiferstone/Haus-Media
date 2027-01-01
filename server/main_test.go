@@ -60,6 +60,16 @@ func TestHandoff(t *testing.T) {
 	if serve("GET", "/media/"+i.ID, "", 206) != "3456" {
 		t.Fatal("seek")
 	}
+	media := httptest.NewRecorder()
+	l.routes().ServeHTTP(media, httptest.NewRequest("GET", "/media/"+i.ID, nil))
+	resume := httptest.NewRequest("GET", "/media/"+i.ID, nil)
+	resume.Header.Set("Range", "bytes=3-")
+	resume.Header.Set("If-Match", media.Header().Get("ETag"))
+	rest := httptest.NewRecorder()
+	l.routes().ServeHTTP(rest, resume)
+	if media.Header().Get("ETag") == "" || rest.Code != 206 || rest.Body.String() != "3456789" {
+		t.Fatal("interrupted download cannot resume", rest.Code)
+	}
 	path := "/progress/" + i.ID
 	serve("PUT", path, `{"Duration":100000,"Position":-1}`, 400)
 	serve("PUT", path, `{"Duration":100000,"Position":32000,"Version":0}`, 200)

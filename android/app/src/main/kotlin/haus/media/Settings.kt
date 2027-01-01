@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
@@ -50,7 +51,7 @@ internal fun Settings(
     if (forget) {
         Confirm(
             "Forget server?",
-            "Remove the saved address and device credential from this device. Shared progress stays on your server.",
+            "Remove the saved address and device credential from this device. Finished downloads and shared progress are kept.",
             "Forget",
             { forget = false },
             { model.switchLibrary("") },
@@ -192,6 +193,9 @@ internal fun DetailsSheet(
 ) {
     val tv = IsTV.current
     val playFocus = remember { FocusRequester() }
+    val saved by model.downloads.collectAsStateWithLifecycle()
+    val catalog by model.state.collectAsStateWithLifecycle()
+    val online = model.server && !catalog.offline
     var matching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     ModalBottomSheet(
@@ -244,13 +248,33 @@ internal fun DetailsSheet(
                     }
                 }
             }
+            val download = saved[title.id]
+            if (download == null) {
+                if (online) {
+                    Action("Download", Modifier.fillMaxWidth(), secondaryColor = Slate) { model.download(title.id) }
+                }
+            } else {
+                if (download.failed) {
+                    Note("Download failed. Check free space and your server.")
+                    if (online) {
+                        Action("Retry download", Modifier.fillMaxWidth(), secondaryColor = Slate) { model.download(title.id) }
+                    }
+                } else if (!download.done) {
+                    Note("Downloading  ·  ${download.percent}%")
+                }
+                Action(
+                    if (download.done || download.failed) "Remove download" else "Cancel download",
+                    Modifier.fillMaxWidth(),
+                    secondaryColor = Slate,
+                ) { model.removeDownload(title.id) }
+            }
             Note(describe(title.artist, title.album, title.year, title.genre))
             if (title.track.isNotEmpty()) Note("Track " + title.track)
             if (title.overview.isNotEmpty()) {
                 Label(title.overview, Modifier.then(if (IsTV.current) Modifier.focusable() else Modifier))
             }
             if (title.source.isNotEmpty()) Note("Matched by " + title.source)
-            if (!model.sample && !matching) {
+            if (online && !matching) {
                 Action("Match metadata", Modifier.fillMaxWidth(), secondaryColor = Slate) { matching = true }
             }
             if (matching) {

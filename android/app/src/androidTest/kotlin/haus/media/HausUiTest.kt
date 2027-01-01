@@ -1,5 +1,6 @@
 package haus.media
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.input.key.Key

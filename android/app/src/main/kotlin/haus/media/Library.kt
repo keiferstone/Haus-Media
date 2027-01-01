@@ -16,6 +16,15 @@ import java.util.Locale
 
 internal const val SAMPLE = "sample://local/"
 
+// A library made only of downloaded titles, used without a server.
+internal const val DOWNLOADS = "downloads://local/"
+
+internal data class Conflict(
+    val local: Title,
+    val server: Title,
+    val play: Boolean = false,
+)
+
 internal data class Title(
     val id: String,
     val name: String,
@@ -44,7 +53,7 @@ internal data class Title(
     val music get() = audio && !category.contains("book", true) && format != "m4b"
 }
 
-private fun JSONObject.title() =
+internal fun JSONObject.title() =
     Title(
         getString("ID"),
         optString("Title"),
@@ -70,12 +79,19 @@ private fun JSONObject.title() =
 internal fun List<Title>.matching(
     filter: String,
     query: String,
+    saved: Set<String> = emptySet(),
 ): List<Title> {
     val q = query.trim().lowercase(Locale.ROOT)
     val hits =
         filter {
-            (filter == "All" || filter == it.category || filter == "Recent" && it.position > 0) &&
-                q in it.search
+            val included =
+                filter == "All" ||
+                    filter == it.category ||
+                    filter == "Recent" &&
+                    it.position > 0 ||
+                    filter == "Downloaded" &&
+                    it.id in saved
+            included && q in it.search
         }
     return if (filter == "Recent") hits.sortedByDescending { it.updated } else hits
 }
@@ -97,6 +113,7 @@ internal val progressScope = CoroutineScope(SupervisorJob() + libraryIO)
 internal class Library(
     private val context: Context,
 ) {
+    val downloads = Downloads(context)
     private val samples = context.getSharedPreferences("samples", 0)
     private val names = listOf("Tidal Light", "Amber Valley", "Night Passage", "Still Waters", "Ember Ridge", "Violet Hour")
     private val groups = listOf("Coast", "Mountains", "Night", "Coast", "Mountains", "Night")
@@ -183,17 +200,29 @@ internal class Library(
         withContext(libraryIO) {
             if (base == SAMPLE) {
                 names.indices.map(::sample)
+            } else if (base == DOWNLOADS) {
+                downloads.titles()
             } else {
                 val data = JSONArray(request(base + "library"))
                 List(data.length()) { data.getJSONObject(it).title() }
             }
         }
 
+    suspend fun fetch(
+        base: String,
+        id: String,
+    ) = withContext(libraryIO) { JSONObject(request(base + "library/$id")).title() }
+
     suspend fun open(
         base: String,
         id: String,
     ) = withContext(libraryIO) {
-        if (base == SAMPLE) {
+        val saved = downloads[id]?.title
+        if (base != SAMPLE && saved != null && downloads.ready(id)) {
+            saved to Uri.fromFile(downloads.file(saved))
+        } else if (base == DOWNLOADS) {
+            throw IOException("Download unavailable")
+        } else if (base == SAMPLE) {
             val title = sample(id.toInt())
             val file = File(context.cacheDir, "scene$id.mp4")
             context.assets.open("sample/scene$id.mp4").use { source ->
@@ -221,8 +250,93 @@ internal class Library(
                 .apply()
             return version
         }
+        val saved = downloads[id] != null
+        downloads.record(id, position, duration)
+        if (base == DOWNLOADS) return version
+        return try {
+            send(base, id, position, duration, version).also { downloads.synced(id, it) }
+        } catch (e: IOException) {
+            // Downloaded titles keep their progress and sync on a later refresh.
+            if (!saved) throw e
+            version
+        } catch (e: ConcurrentModificationException) {
+            if (!saved) throw e
+            version
+        }
+    }
+
+    private fun send(
+        base: String,
+        id: String,
+        position: Long,
+        duration: Long,
+        version: Long,
+    ): Long {
         val body = JSONObject().put("Position", position).put("Duration", duration).put("Version", version)
         return JSONObject(request(base + "progress/$id", body)).getLong("Version")
+    }
+
+    private fun push(
+        base: String,
+        local: Title,
+        version: Long,
+    ) {
+        downloads.synced(local.id, send(base, local.id, local.position, local.duration, version))
+    }
+
+    /** Syncs downloaded titles with the server and returns those that need the user's choice. */
+    suspend fun sync(
+        base: String,
+        server: List<Title>,
+    ) = withContext(libraryIO) {
+        server.mapNotNull { title ->
+            val local = downloads[title.id] ?: return@mapNotNull null
+            when (reconcile(local, title)) {
+                Sync.PULL -> downloads.adopt(title)
+                Sync.PUSH ->
+                    try {
+                        push(base, local.title, title.version)
+                    } catch (_: IOException) {
+                        // Still dirty, so the next refresh retries.
+                    } catch (_: ConcurrentModificationException) {
+                    }
+                Sync.ASK -> return@mapNotNull Conflict(local.title, title)
+            }
+            null
+        }
+    }
+
+    suspend fun resolve(
+        base: String,
+        conflict: Conflict,
+        keepDevice: Boolean,
+    ) = withContext(libraryIO) {
+        if (keepDevice) {
+            push(base, downloads[conflict.local.id]?.title ?: conflict.local, conflict.server.version)
+        } else {
+            downloads.adopt(conflict.server)
+        }
+    }
+
+    suspend fun download(
+        base: String,
+        id: String,
+    ) = withContext(Dispatchers.IO) {
+        val title = fetch(base, id)
+        val cover =
+            if (title.artwork.isEmpty()) {
+                null
+            } else {
+                val c = connection(base + "art/$id")
+                try {
+                    if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+                } catch (_: IOException) {
+                    null
+                } finally {
+                    c.disconnect()
+                }
+            }
+        downloads.start(base + "media/$id", title, cover)
     }
 
     suspend fun settings(base: String) = withContext(libraryIO) { JSONObject(request(base + "settings")) }
@@ -241,13 +355,16 @@ internal class Library(
         title: Title,
     ): Bitmap? =
         withContext(images) {
-            if (base != SAMPLE && title.artwork.isEmpty()) return@withContext null
+            val stored = downloads.art(title.id).takeIf { base != SAMPLE && it.isFile }
+            if (base != SAMPLE && stored == null && (base == DOWNLOADS || title.artwork.isEmpty())) return@withContext null
             val key = base + title.artwork.ifEmpty { title.id }
             cache.get(key)?.let { return@withContext it }
             try {
                 val bitmap =
                     if (base == SAMPLE) {
                         context.assets.open("sample/scene${title.id}.jpg").use { BitmapFactory.decodeStream(it) }
+                    } else if (stored != null) {
+                        BitmapFactory.decodeFile(stored.path)
                     } else {
                         val c = connection(base + "art/" + title.id)
                         try {

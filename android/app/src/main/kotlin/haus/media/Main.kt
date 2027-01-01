@@ -108,6 +108,8 @@ internal fun HausApp(model: HausModel) {
                 }
             }
             if (model.picker && !tv) CastSheet(model)
+            val conflict = model.conflicts.firstOrNull()
+            if (conflict != null && player == null) ConflictDialog(model, conflict)
         }
         if (tv) {
             if (message.isNotEmpty()) {
@@ -123,6 +125,31 @@ internal fun HausApp(model: HausModel) {
             SnackbarHost(snacks, Modifier.align(Alignment.BottomCenter).padding(12.dp))
         }
     }
+}
+
+@Composable
+private fun ConflictDialog(
+    model: HausModel,
+    conflict: Conflict,
+) {
+    val focus = remember { FocusRequester() }
+    val tv = IsTV.current
+    AlertDialog(
+        onDismissRequest = model::postponeConflict,
+        containerColor = Panel,
+        title = { Text("Which progress should be kept?") },
+        text = {
+            Text(
+                "${conflict.local.name}\n\nThis device: ${clock(conflict.local.position)}\n" +
+                    "Server: ${clock(conflict.server.position)}",
+            )
+        },
+        confirmButton = {
+            Action("Keep this device", Modifier.focusRequester(focus), primary = true) { model.resolve(keepDevice = true) }
+            if (tv) LaunchedEffect(conflict) { focus.requestFocus() }
+        },
+        dismissButton = { Action("Keep server", secondaryColor = Slate) { model.resolve(keepDevice = false) } },
+    )
 }
 
 @Composable
@@ -162,6 +189,10 @@ private fun Connect(
                 }
                 Action("Search again", Modifier.fillMaxWidth()) { attempt++ }
                 if (model.base.isEmpty()) {
+                    val downloads by model.downloads.collectAsStateWithLifecycle()
+                    if (downloads.values.any { it.done }) {
+                        Action("Downloaded media", Modifier.fillMaxWidth()) { model.switchLibrary(DOWNLOADS) }
+                    }
                     Action("Explore sample library", Modifier.fillMaxWidth()) { model.switchLibrary(SAMPLE) }
                 } else {
                     Action("Cancel", Modifier.fillMaxWidth(), onClick = back)
