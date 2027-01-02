@@ -179,3 +179,88 @@ func TestExistingNFOCorrectionCanBePreviewed(t *testing.T) {
 		t.Fatalf("preview changed the NFO: %s (%v)", raw, err)
 	}
 }
+
+func TestConfirmedNFOValuesSurviveBulkSuggestions(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"Clip.2022.mp4": "fixture",
+		"Clip.2022.nfo": "<movie><title>Correct</title><year>2019</year></movie>",
+		"movie.nfo":     "<movie><title>Other</title><year>2019</year></movie>",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	item := Item{path: filepath.Join(dir, "Clip.2022.mp4"), mediaRoot: dir, FileTitle: "Clip.2022"}
+	v, _ := inspect(item, metadataRecord{Name: "correct"})
+	if v.Problem != "" || len(v.Suggested) != 0 || slices.Contains(v.Issues, "NFO mismatch") || v.Conflicts["title"] == "" {
+		t.Fatalf("confirmed values should retain conflict details without replacements: %+v", v)
+	}
+}
+
+func TestDiscFolderMetadata(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	album := filepath.Join(root, "Band", "Record")
+	for _, disc := range []string{"Disc 1", "Disk_02", "CD-3", "cd4"} {
+		dir := filepath.Join(album, disc)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		i := Item{path: filepath.Join(dir, "01 - Song.flac"), mediaRoot: root, FileTitle: "01 - Song", Audio: true}
+		if err := os.WriteFile(i.path, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		i.report, _ = inspect(i, metadataRecord{})
+		i.resolve(metadataRecord{}, true)
+		if i.Artist != "Band" || i.Album != "Record" || i.Track != "1" {
+			t.Fatalf("%s: unexpected artist, album or track: %+v", disc, i.MetadataDetails)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(album, "album.nfo"), []byte("<album><title>Shared</title></album>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(album, "Disc 1")
+	i := Item{path: filepath.Join(dir, "01 - Song.flac"), mediaRoot: root, FileTitle: "01 - Song", Audio: true}
+	v, _ := inspect(i, metadataRecord{})
+	if v.Values["album"] != "Shared" {
+		t.Fatal("missing parent album.nfo")
+	}
+	i.mediaRoot = dir
+	v, _ = inspect(i, metadataRecord{})
+	if v.Values["album"] != "" {
+		t.Fatal("read above media root")
+	}
+}
+
+func TestTrackSuggestionsArePreviewable(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := Item{ID: "song", path: filepath.Join(dir, "Song.flac"), mediaRoot: dir, FileTitle: "Song", Audio: true}
+	if err := os.WriteFile(i.path, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Song.nfo"), []byte("<song><title>Song</title><track>1</track></song>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for track, conflict := range map[string]bool{"1/12": false, "01 / 12": false, "invalid": true, "12345": true} {
+		v, _ := inspect(i, metadataRecord{MetadataDetails: MetadataDetails{Track: track}})
+		if v.Suggested["track"].Value != "" || (v.Conflicts["track"] != "") != conflict {
+			t.Fatalf("%s: unexpected track suggestion or conflict: %v %v", track, v.Suggested, v.Conflicts)
+		}
+	}
+	i.report, _ = inspect(i, metadataRecord{MetadataDetails: MetadataDetails{Track: "02/12"}})
+	value := i.report.Suggested["track"].Value
+	l := &Library{items: map[string]Item{i.ID: i}}
+	result, err := l.prepare(managerPatch{ID: i.ID, Revision: i.report.Revision, Changes: fields{"track": value}}, false)
+	if err != nil || result.After["track"] != "2" {
+		t.Fatalf("unexpected track preview: %v %v", result.After, err)
+	}
+}

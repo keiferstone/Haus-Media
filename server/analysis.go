@@ -19,6 +19,7 @@ type review struct {
 	Values, Sources, Conflicts                        fields
 	Suggested                                         map[string]suggestion
 	alternatives                                      map[string]map[string]string
+	confirmed                                         []string
 	Issues, Locked                                    []string
 	tags                                              metadataRecord
 	fingerprint                                       string
@@ -26,11 +27,13 @@ type review struct {
 }
 
 var (
-	episodeRE = regexp.MustCompile(`(?i)\bS([0-9]{1,2})E([0-9]{1,3})\b`)
-	yearRE    = regexp.MustCompile(`\b(19[0-9]{2}|20[0-9]{2})\b`)
-	trackRE   = regexp.MustCompile(`^([0-9]{1,3})[ ._-]+(.+)$`)
-	releaseRE = regexp.MustCompile(`(?i)\b(480p|720p|1080p|2160p|4k|bluray|web-dl|webrip|x26[45]|h26[45])\b.*$`)
-	seasonRE  = regexp.MustCompile(`(?i)^(season[ ._-]*[0-9]+|specials)$`)
+	episodeRE     = regexp.MustCompile(`(?i)\bS([0-9]{1,2})E([0-9]{1,3})\b`)
+	yearRE        = regexp.MustCompile(`\b(19[0-9]{2}|20[0-9]{2})\b`)
+	trackRE       = regexp.MustCompile(`^([0-9]{1,3})[ ._-]+(.+)$`)
+	releaseRE     = regexp.MustCompile(`(?i)\b(480p|720p|1080p|2160p|4k|bluray|web-dl|webrip|x26[45]|h26[45])\b.*$`)
+	discRE        = regexp.MustCompile(`(?i)^(disc|disk|cd)[ ._-]*[0-9]+$`)
+	trackNumberRE = regexp.MustCompile(`^([0-9]+)(?:\s*/\s*[0-9]+)?$`)
+	seasonRE      = regexp.MustCompile(`(?i)^(season[ ._-]*[0-9]+|specials)$`)
 )
 
 func cleanName(s string) string {
@@ -65,9 +68,23 @@ func (v *review) issue(s string) {
 	}
 }
 
+// Compare track numbers independently of zero padding and optional track totals.
+// Keep malformed values visible for manual review.
+func normalizeTrack(value string) string {
+	match := trackNumberRE.FindStringSubmatch(value)
+	if match == nil {
+		return value
+	}
+	n, err := strconv.Atoi(match[1])
+	if err != nil {
+		return value
+	}
+	return strconv.Itoa(n)
+}
+
 func (v *review) suggest(key, value, confidence string) {
 	value = tidy(value, fieldLimit(key))
-	if value == "" || slices.Contains(v.Locked, key) {
+	if value == "" || !validNumber(key, value) || slices.Contains(v.Locked, key) || slices.Contains(v.confirmed, key) {
 		return
 	}
 	if v.Values[key] != "" {
@@ -99,6 +116,9 @@ func (v *review) infer(i Item) {
 	}
 	name := cleanName(releaseRE.ReplaceAllString(cleanName(i.FileTitle), ""))
 	folders := folderParts(i)
+	if v.Kind == "song" && len(folders) > 0 && discRE.MatchString(folders[len(folders)-1]) {
+		folders = folders[:len(folders)-1]
+	}
 	parent := ""
 	if len(folders) > 0 {
 		parent = folders[len(folders)-1]
@@ -177,12 +197,16 @@ func folderParts(i Item) []string {
 }
 
 func sharedFiles(i Item, kind string) []string {
+	dir := filepath.Dir(i.path)
+	canReadParent := i.mediaRoot != "" && dir != i.mediaRoot
 	switch kind {
 	case "song":
+		if canReadParent && discRE.MatchString(filepath.Base(dir)) {
+			return []string{"album.nfo", "../album.nfo"}
+		}
 		return []string{"album.nfo"}
 	case "episodedetails":
-		dir := filepath.Dir(i.path)
-		if i.mediaRoot != "" && dir != i.mediaRoot && seasonRE.MatchString(filepath.Base(dir)) {
+		if canReadParent && seasonRE.MatchString(filepath.Base(dir)) {
 			return []string{"tvshow.nfo", "../tvshow.nfo"}
 		}
 		return []string{"tvshow.nfo"}
@@ -236,6 +260,9 @@ func inspect(i Item, tags metadataRecord) (*review, *document) {
 	apply := func(f fields, source string) {
 		for _, k := range v.Fields {
 			val := strings.TrimSpace(f[k])
+			if k == "track" {
+				val = normalizeTrack(val)
+			}
 			if val == "" {
 				continue
 			}
@@ -245,7 +272,12 @@ func inspect(i Item, tags metadataRecord) (*review, *document) {
 			if v.Values[k] == "" {
 				v.Values[k] = val
 				v.Sources[k] = source
-			} else if !strings.EqualFold(val, v.Values[k]) {
+			} else if strings.EqualFold(val, v.Values[k]) {
+				// An independent source confirms this field, even if another disagrees.
+				if v.Sources[k] == "NFO" {
+					v.confirmed = append(v.confirmed, k)
+				}
+			} else {
 				conflict := source + " · " + val
 				if v.Conflicts[k] != "" {
 					v.Conflicts[k] += "; "
@@ -275,13 +307,13 @@ func inspect(i Item, tags metadataRecord) (*review, *document) {
 		}
 		var b []byte
 		var e error
-		if name == "../tvshow.nfo" {
+		if strings.HasPrefix(name, "../") {
 			parent, openErr := os.OpenRoot(filepath.Dir(filepath.Dir(i.path)))
 			if openErr != nil {
 				v.issue("Check shared NFO")
 				continue
 			}
-			b, e = readSidecar(parent, "tvshow.nfo")
+			b, e = readSidecar(parent, filepath.Base(name))
 			parent.Close()
 		} else {
 			b, e = readSidecar(dir, name)

@@ -164,9 +164,6 @@ func (l *Library) prepare(p managerPatch, write bool) (managerChangeResult, erro
 		for k, val := range v.Values {
 			// Do not duplicate fields inherited from shared album or series files.
 			if v.Sources[k] == "Embedded" {
-				if k == "track" {
-					val, _, _ = strings.Cut(val, "/")
-				}
 				if !validNumber(k, val) {
 					continue
 				}
