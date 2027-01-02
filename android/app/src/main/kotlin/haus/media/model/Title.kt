@@ -41,7 +41,6 @@ internal data class Title(
     val size: Long = 0,
 ) {
     val artworkCacheKey get() = "$id:$artworkPath:$framePosition"
-    val isShow get() = !isAudio && (kind == "episodedetails" || showTitle.isNotBlank())
     val searchableText =
         listOf(category, folder, name, fileTitle, artist, album, genre, year, showTitle, season, episode)
             .joinToString(" ")
@@ -114,13 +113,6 @@ internal fun List<Title>.matching(
             val matchesFilter =
                 activeFilter == "All" ||
                     activeFilter == FOLDER_FILTER + title.category ||
-                    activeFilter == MOVIES_FILTER &&
-                    !title.isAudio &&
-                    !title.isShow ||
-                    activeFilter == SHOWS_FILTER &&
-                    title.isShow ||
-                    activeFilter == MUSIC_FILTER &&
-                    title.isAudio ||
                     activeFilter == "Recent" &&
                     title.position > 0 &&
                     (title.duration <= 0 || title.position < title.duration) ||

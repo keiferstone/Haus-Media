@@ -4,9 +4,6 @@ import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
-internal const val MOVIES_FILTER = "type:movies"
-internal const val SHOWS_FILTER = "type:shows"
-internal const val MUSIC_FILTER = "type:music"
 internal const val FOLDER_FILTER = "folder:"
 
 internal enum class CollectionKind { SERIES, ALBUM }

@@ -20,7 +20,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import haus.media.app.HausApp
 import haus.media.data.progressWriteScope
 import haus.media.model.DOWNLOADS_ENDPOINT
-import haus.media.model.MOVIES_FILTER
 import haus.media.model.SAMPLE_ENDPOINT
 import haus.media.ui.screen.FilterStrip
 import haus.media.ui.theme.HausTheme
@@ -142,9 +141,9 @@ class HausUiTest {
         checkEdges(10)
     }
 
-    private fun checkFolderMenu(isTv: Boolean) {
+    private fun checkFolderChips(isTv: Boolean) {
         val selected = mutableStateOf("All")
-        val filters = listOf("All", MOVIES_FILTER, "folder:Movies", "folder:Documentaries")
+        val filters = listOf("All", "folder:Movies", "folder:Documentaries")
         composeRule.setContent {
             HausTheme(isTv) {
                 Box(Modifier.width(360.dp)) {
@@ -152,26 +151,24 @@ class HausUiTest {
                 }
             }
         }
-        composeRule.onAllNodesWithText("Movies").assertCountEquals(1)
-        val folders = composeRule.onNodeWithText("Folders")
+        composeRule.onNodeWithText("Folders").assertDoesNotExist()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        val chip = composeRule.onNodeWithText("Documentaries").assertIsDisplayed()
         if (isTv) {
-            folders.performSemanticsAction(SemanticsActions.RequestFocus)
-            folders.performKeyInput { pressKey(Key.DirectionCenter) }
+            chip.performSemanticsAction(SemanticsActions.RequestFocus)
+            chip.performKeyInput { pressKey(Key.DirectionCenter) }
         } else {
-            folders.performClick()
+            chip.performClick()
         }
-        composeRule.onNodeWithText("Documentaries").assertIsDisplayed().performClick()
         composeRule.runOnIdle { check(selected.value == "folder:Documentaries") }
-        composeRule.onNodeWithText("Folders: Documentaries").assertExists()
         composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
         composeRule.onNodeWithText("Movies").performClick()
-        composeRule.runOnIdle { check(selected.value == MOVIES_FILTER) }
-        composeRule.onNodeWithText("Folders").assertExists()
+        composeRule.runOnIdle { check(selected.value == "folder:Movies") }
     }
 
-    @Test fun mobileFolderMenu() = checkFolderMenu(isTv = false)
+    @Test fun mobileFolderChips() = checkFolderChips(isTv = false)
 
-    @Test fun televisionFolderMenu() = checkFolderMenu(isTv = true)
+    @Test fun televisionFolderChips() = checkFolderChips(isTv = true)
 
     @Test fun mobileSearchAndDetails() {
         openSampleLibrary(isTv = false)

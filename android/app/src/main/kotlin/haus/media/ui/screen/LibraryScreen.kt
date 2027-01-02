@@ -14,8 +14,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -45,9 +43,6 @@ import haus.media.model.CatalogState
 import haus.media.model.CollectionKind
 import haus.media.model.DOWNLOADS_ENDPOINT
 import haus.media.model.FOLDER_FILTER
-import haus.media.model.MOVIES_FILTER
-import haus.media.model.MUSIC_FILTER
-import haus.media.model.SHOWS_FILTER
 import haus.media.model.Title
 import haus.media.model.alphabetGroup
 import haus.media.model.browseEntries
@@ -327,8 +322,6 @@ internal fun FilterStrip(
     val isTv = LocalIsTv.current
     val listState = rememberLazyListState()
     var lastTappedFilter by remember { mutableStateOf<String?>(null) }
-    var foldersExpanded by remember { mutableStateOf(false) }
-    val folderFilters = filters.filter { it.startsWith(FOLDER_FILTER) }
     val horizontalInset = if (isTv) 12.dp else MobileMargin
     val gutterPixels = with(LocalDensity.current) { horizontalInset.toPx() }
     val bringIntoViewSpec =
@@ -371,15 +364,16 @@ internal fun FilterStrip(
             contentPadding = PaddingValues(horizontal = horizontalInset, vertical = if (isTv) 8.dp else 4.dp),
             horizontalArrangement = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp),
         ) {
-            items(filters.filterNot { it.startsWith(FOLDER_FILTER) }, key = { it }) { filterName ->
+            items(filters, key = { it }) { filterName ->
                 val isSelected = filterName == selectedFilter
+                val recent = stringResource(R.string.library_filter_recent)
+                val folder = filterName.removePrefix(FOLDER_FILTER)
                 val label =
-                    when (filterName) {
-                        MOVIES_FILTER -> stringResource(R.string.library_filter_movies)
-                        SHOWS_FILTER -> stringResource(R.string.library_filter_shows)
-                        MUSIC_FILTER -> stringResource(R.string.library_filter_music)
-                        "Recent" -> stringResource(R.string.library_filter_recent)
-                        else -> filterName
+                    when {
+                        filterName == "Recent" -> recent
+                        filterName.startsWith(FOLDER_FILTER) && (folder == "All" || folder == recent || folder == "Downloaded") ->
+                            stringResource(R.string.library_folder_label, folder)
+                        else -> folder
                     }
                 if (isTv) {
                     androidx.tv.material3.FilterChip(isSelected, { onSelectFilter(filterName) }) {
@@ -411,53 +405,6 @@ internal fun FilterStrip(
                             }
                         },
                     )
-                }
-            }
-            if (folderFilters.isNotEmpty()) {
-                item(key = "folders-menu") {
-                    val selectedFolder = selectedFilter.takeIf { it in folderFilters }
-                    val label =
-                        selectedFolder?.let {
-                            stringResource(R.string.library_filter_folder, it.removePrefix(FOLDER_FILTER))
-                        } ?: stringResource(R.string.library_filter_folders)
-                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                    val menuFocusRequester = remember { FocusRequester() }
-                    LaunchedEffect(selectedFolder, lastTappedFilter) {
-                        if (!isTv && selectedFolder != null && lastTappedFilter == selectedFolder) {
-                            bringIntoViewRequester.bringIntoView()
-                            lastTappedFilter = null
-                        }
-                    }
-                    Box(Modifier.bringIntoViewRequester(bringIntoViewRequester)) {
-                        if (isTv) {
-                            androidx.tv.material3.FilterChip(selectedFolder != null, { foldersExpanded = true }) {
-                                androidx.tv.material3.Text(label)
-                            }
-                        } else {
-                            FilterChip(
-                                selected = selectedFolder != null,
-                                onClick = { foldersExpanded = true },
-                                label = { Text(label) },
-                            )
-                        }
-                        DropdownMenu(expanded = foldersExpanded, onDismissRequest = { foldersExpanded = false }) {
-                            folderFilters.forEachIndexed { index, folder ->
-                                val focusTarget = isTv && (folder == selectedFolder || selectedFolder == null && index == 0)
-                                DropdownMenuItem(
-                                    text = { Text(folder.removePrefix(FOLDER_FILTER)) },
-                                    onClick = {
-                                        foldersExpanded = false
-                                        lastTappedFilter = folder
-                                        onSelectFilter(folder)
-                                    },
-                                    modifier = if (focusTarget) Modifier.focusRequester(menuFocusRequester) else Modifier,
-                                )
-                                if (focusTarget) {
-                                    LaunchedEffect(Unit) { menuFocusRequester.requestFocus() }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }

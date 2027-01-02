@@ -18,10 +18,11 @@ internal fun createCatalogState(
         titles
             .map { it.category }
             .filter { it.isNotBlank() }
-            .toSortedSet(String.CASE_INSENSITIVE_ORDER)
+            .distinct()
+            .sortedWith(String.CASE_INSENSITIVE_ORDER.thenBy { it })
     return CatalogState(
         titles = titles,
-        filters = listOf("All", "Recent", MOVIES_FILTER, SHOWS_FILTER, MUSIC_FILTER) + categories.map { FOLDER_FILTER + it },
+        filters = listOf("All", "Recent") + categories.map { FOLDER_FILTER + it },
         isOffline = isOffline,
         errorMessage = errorMessage,
     )

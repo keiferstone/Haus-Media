@@ -45,8 +45,6 @@ function showLibrary(visible) {
         $('search').value = '';
         $('grid').replaceChildren();
         $('filters').replaceChildren();
-        $('foldersFilter').hidden = true;
-        $('folders').replaceChildren();
         $('backdrop').replaceChildren();
         $('start').onclick = $('restart').onclick = null;
         for (const id of ['title','meta','summary','count']) $(id).textContent = '';
@@ -148,9 +146,14 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 
 function buildFilters() {
-    const categories = [...new Set(titles.map(t => t.Category).filter(Boolean))].sort();
-    const filters = [['all','All'], ['recent','Continue watching'], ['type:movies','Movies'], ['type:shows','Shows'], ['type:music','Music']];
-    if (!filters.some(([key]) => key === category) && !categories.some(c => 'folder:'+c === category)) category = 'all';
+    const categories = [...new Set(titles.map(t => t.Category).filter(c => c?.trim()))]
+        .sort((a,b) => a.localeCompare(b, undefined, {sensitivity:'base'}) || a.localeCompare(b));
+    const filters = [['all','All'], ['recent','Continue watching']];
+    for (const name of categories) {
+        const label = filters.slice(0,2).some(([,text]) => text === name) ? 'Folder · '+name : name;
+        filters.push(['folder:'+name, label]);
+    }
+    if (!filters.some(([key]) => key === category)) category = 'all';
     $('filters').replaceChildren(...filters.map(([key,label]) => {
         const button = element('button');
         button.dataset.filter = key;
@@ -159,20 +162,11 @@ function buildFilters() {
         button.onclick = () => chooseFilter(key);
         return button;
     }));
-    const placeholder = element('option', '', 'Choose a folder');
-    placeholder.value = '';
-    $('folders').replaceChildren(placeholder, ...categories.map(c => {
-        const option = element('option', '', c);
-        option.value = 'folder:'+c;
-        return option;
-    }));
-    $('foldersFilter').hidden = !categories.length;
     updateFilterSelection();
 }
 
 function updateFilterSelection() {
     for (const button of $('filters').children) button.setAttribute('aria-pressed', button.dataset.filter === category);
-    $('folders').value = category.startsWith('folder:') ? category : '';
 }
 
 function chooseFilter(key) {
@@ -182,7 +176,6 @@ function chooseFilter(key) {
     updateFilterSelection();
     render();
 }
-$('folders').onchange = event => chooseFilter(event.target.value);
 
 const time = ms => {
     const s = Math.floor(ms/1000), h = Math.floor(s/3600);
@@ -325,9 +318,6 @@ function render() {
     spotlight(!query && category === 'all' && !collectionKey && (recent[0] || titles.find(t => t.Art) || titles[0]));
     let list = category === 'recent' ? recent : titles;
     if (category.startsWith('folder:')) list = list.filter(t => t.Category === category.slice(7));
-    if (category === 'type:movies') list = list.filter(t => !t.Audio && t.Kind !== 'episodedetails' && !t.ShowTitle);
-    if (category === 'type:shows') list = list.filter(t => !t.Audio && (t.Kind === 'episodedetails' || !!t.ShowTitle));
-    if (category === 'type:music') list = list.filter(t => t.Audio);
     if (query) list = list.filter(t =>
         [t.Title,t.FileTitle,t.Folder,t.Artist,t.Album,t.Year,t.Genre,t.Category,t.ShowTitle,t.Season,t.Episode].join(' ').toLowerCase().includes(query));
     if (category !== 'recent') list = [...list].sort((a,b) => compareNames(a.Title,b.Title) || a.ID.localeCompare(b.ID));

@@ -6,7 +6,7 @@ body{margin:0;background:var(--navy);color:var(--ice);font:16px/1.5 system-ui,sa
 .library-tools,.buttons,.sectionTitle,.playerHead,footer,#searchBox,#filters,#waiting{display:flex;align-items:center;gap:12px}
 footer,.playerHead{justify-content:space-between}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-a,button,input,select{font:inherit;color:inherit}
+a,button,input{font:inherit;color:inherit}
 button,a.secondary,a.primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:650;cursor:pointer;padding:0 20px;min-height:46px;border:0;border-radius:26px;text-decoration:none;font-size:.94rem}
 button{background:none}
 button:hover,a:hover{filter:brightness(1.16)}
@@ -56,13 +56,10 @@ form button{width:100%}
 .feature .buttons{margin-top:24px}
 .sectionTitle{margin:0 0 20px}
 #spotlight:not([hidden])+.sectionTitle{margin-top:36px}
-.filter-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-5px -5px 18px}
-#filters{flex:1 1 400px;min-width:0;gap:8px;overflow:auto;scrollbar-width:thin;padding:5px}
+#filters{margin:-5px -5px 18px;gap:8px;overflow:auto;scrollbar-width:thin;padding:5px}
 #filters button{min-height:40px;white-space:nowrap;background:#17263a;padding:0 17px;font-size:.9rem;font-weight:550}
 #filters [aria-pressed=true]{background:var(--steel);color:#0a192a}
 #filters svg{width:17px}
-#foldersFilter{display:flex;align-items:center;gap:8px;padding:5px;color:var(--soft);font-size:.9rem}
-#folders{max-width:min(240px,65vw);min-height:40px;padding:0 12px;border:1px solid var(--edge);border-radius:14px;background:#17263a}
 .browse-path{display:flex;align-items:center;gap:14px;margin:0 0 20px}
 .browse-path h3{margin:0;overflow-wrap:anywhere}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:26px 18px}

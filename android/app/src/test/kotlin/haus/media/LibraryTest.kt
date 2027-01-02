@@ -4,13 +4,11 @@ import haus.media.data.Download
 import haus.media.data.SyncAction
 import haus.media.data.reconcileProgress
 import haus.media.model.BrowseEntry
-import haus.media.model.MOVIES_FILTER
-import haus.media.model.MUSIC_FILTER
-import haus.media.model.SHOWS_FILTER
 import haus.media.model.Title
 import haus.media.model.alphabetGroup
 import haus.media.model.browseEntries
 import haus.media.model.collectionEntries
+import haus.media.model.createCatalogState
 import haus.media.model.formatDurationClock
 import haus.media.model.joinMetadataFields
 import haus.media.model.matching
@@ -130,14 +128,15 @@ class LibraryTest {
         assertEquals(listOf("a1", "a2"), collectionEntries(album, null).map { (it as BrowseEntry.Media).title.id })
     }
 
-    @Test fun browseFiltersAndSearchUseShowMetadata() {
-        val episode = movieTitle.copy(id = "episode", kind = "episodedetails", showTitle = "Ridge", season = "2", episode = "4")
-        val unknownEpisode = movieTitle.copy(id = "unknown", kind = "episodedetails")
-        val titles = listOf(songTitle, movieTitle, episode, unknownEpisode)
-        assertEquals(listOf("episode"), titles.matching(SHOWS_FILTER, "ridge").map { it.id })
-        assertEquals(listOf("episode", "unknown"), titles.matching(SHOWS_FILTER, "").map { it.id }.sorted())
-        assertEquals(listOf(movieTitle), titles.matching(MOVIES_FILTER, ""))
-        assertEquals(listOf(songTitle), titles.matching(MUSIC_FILTER, ""))
+    @Test fun directoryFiltersIncludeMixedMediaAndRespectSearch() {
+        val episode = movieTitle.copy(id = "episode", category = "Family", showTitle = "Ridge", season = "2", episode = "4")
+        val song = songTitle.copy(category = "Family")
+        val titles = listOf(song, movieTitle.copy(category = "All"), episode, movieTitle.copy(id = "other", category = "family"))
+        assertEquals(listOf("All", "Recent", "folder:All", "folder:Family", "folder:family"), createCatalogState(titles).filters)
+        assertEquals(listOf(episode, song), titles.matching("folder:Family", ""))
+        assertEquals(listOf(episode), titles.matching("folder:Family", "ridge"))
+        assertEquals(1, titles.matching("folder:All", "").size)
+        assertEquals(4, titles.matching("All", "").size)
     }
 
     @Test fun alphabeticGroupsUseNaturalOrderAndKeepSymbolsLast() {
